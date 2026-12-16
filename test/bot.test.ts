@@ -39,7 +39,7 @@ describe("runCheck", () => {
 
     // Freelancer was asked for new active projects with details, once per search phrase.
     const searches = calls.filter((c) => c.url.includes("/api/projects/0.1/projects/active/"));
-    expect(searches).toHaveLength(5);
+    expect(searches).toHaveLength(14);
     const u = new URL(searches[0].url);
     expect(u.searchParams.get("query")).toBe("website");
     expect(u.searchParams.get("job_details")).toBe("true");

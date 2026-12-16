@@ -66,6 +66,7 @@ export function projectMessage(p: Project, owner: Owner | undefined, price: Pric
 
   const lines: string[] = [];
   lines.push(`🆕 <b>${e(shorten(p.title, 150))}</b>`);
+  lines.push(`📂 ${e(price.kind.label)}`);
   lines.push(`💰 Бюджет: ${e(budgetLine(p))}`);
   lines.push(`📊 ${e(bidInfo)}${chance}`);
 

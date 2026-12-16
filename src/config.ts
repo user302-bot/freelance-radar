@@ -1,6 +1,21 @@
 import type { Env } from "./types";
 
-export const DEFAULT_QUERIES = ["website", "landing page", "react", "next.js", "web app"];
+export const DEFAULT_QUERIES = [
+  "website",
+  "landing page",
+  "react",
+  "web app",
+  "article",
+  "copywriting",
+  "translation",
+  "scraping",
+  "python",
+  "automation",
+  "bot",
+  "chatbot",
+  "excel",
+  "data",
+];
 
 export const DEFAULT_EXCLUDE = [
   "wordpress",
@@ -45,7 +60,7 @@ export function readConfig(env: Env): Config {
   return {
     queries: list(env.SEARCH_QUERIES, DEFAULT_QUERIES),
     exclude: list(env.EXCLUDE_WORDS, DEFAULT_EXCLUDE),
-    minBudgetUsd: num(env.MIN_BUDGET_USD, 50),
+    minBudgetUsd: num(env.MIN_BUDGET_USD, 30),
     minHourlyUsd: num(env.MIN_HOURLY_USD, 10),
     maxBids: num(env.MAX_BIDS, 80),
     maxPerRun: Math.max(1, Math.min(20, num(env.MAX_PER_RUN, 8))),

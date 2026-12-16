@@ -20,12 +20,46 @@ describe("filter", () => {
     expect(v).toEqual({ ok: false, reason: "excluded word: wordpress" });
   });
 
-  it("skips projects that are not web development", () => {
-    const v = judge(
-      project({ title: "Translate a book into Spanish", description: "200 pages", preview_description: "", jobs: [{ id: 5, name: "Translation" }] }),
-      cfg,
-    );
-    expect(v.ok).toBe(false);
+  it("skips work the bot does not look for", () => {
+    const logo = project({
+      title: "Logo for my coffee shop",
+      description: "Need a modern logo",
+      preview_description: "",
+      jobs: [{ id: 5, name: "Logo Design" }, { id: 6, name: "Graphic Design" }],
+    });
+    const video = project({ title: "Edit my YouTube videos", description: "", preview_description: "", jobs: [{ id: 7, name: "Video Editing" }] });
+    expect(judge(logo, cfg)).toEqual({ ok: false, reason: "not work the bot looks for" });
+    expect(judge(video, cfg).ok).toBe(false);
+  });
+
+  it("finds texts, translations, scripts, bots and data jobs", () => {
+    const cases: [string, string[], string][] = [
+      ["10 SEO articles for a pet store blog", ["Article Writing", "SEO"], "writing"],
+      ["Translate a book into Spanish", ["Translation", "Spanish Translator"], "translation"],
+      ["Python script to scrape product prices", ["Python", "Web Scraping"], "script"],
+      ["Telegram bot for restaurant orders", ["Python", "Telegram API"], "bot"],
+      ["Clean up and merge two Excel files", ["Excel", "Data Processing"], "data"],
+      ["AI chatbot for our website", ["ChatGPT", "Website Design"], "bot"],
+    ];
+    for (const [title, jobs, area] of cases) {
+      const p = project({ title, description: "Details in chat.", preview_description: "", jobs: jobs.map((name, id) => ({ id, name })) });
+      const v = judge(p, cfg);
+      expect(v.ok, title).toBe(true);
+      if (v.ok) expect(v.area, title).toBe(area);
+      expect(classify(p).kind, title).toBe(area);
+    }
+  });
+
+  it("finds a job by its skills when the title says little", () => {
+    const p = project({ title: "Need help", description: "", preview_description: "", jobs: ["Excel", "VBA"].map((name, id) => ({ id, name })) });
+    expect(judge(p, cfg).ok).toBe(true);
+  });
+
+  it("skips data entry, mass hiring and schoolwork", () => {
+    const entry = project({ title: "Data entry from PDF to Excel", jobs: [{ id: 1, name: "Excel" }] });
+    const hiring = project({ title: "Article writers needed for long term", jobs: [{ id: 1, name: "Article Writing" }] });
+    const essay = project({ title: "Write my history essay", jobs: [{ id: 1, name: "Academic Writing" }, { id: 2, name: "Article Writing" }] });
+    for (const p of [entry, hiring, essay]) expect(judge(p, cfg).ok, p.title).toBe(false);
   });
 
   it("skips tiny budgets, converting currency", () => {
@@ -170,6 +204,7 @@ describe("messages", () => {
     const p = project({ title: "Landing <page> & more" });
     const msg = projectMessage(p, { country: "Germany", rating: 4.9, reviews: 12 }, advise(p), NOW);
     expect(msg).toContain("Landing &lt;page&gt; &amp; more");
+    expect(msg).toContain("📂 лендинг");
     expect(msg).toContain("12 ставок, средняя $420");
     expect(msg).toContain("Germany, ★ 4.9 (12 отзыв.)");
     expect(msg).toContain("Next.js, Website Design, Graphic Design");
@@ -191,5 +226,17 @@ describe("messages", () => {
     expect(text).toContain("My price is $350.");
     expect(text).toMatch(/Dima$/);
     expect(text).not.toMatch(/telegram|@|whatsapp|skype/i);
+  });
+
+  it("drafts proposals that fit the kind of work", () => {
+    const scrape = project({ title: "Python script to scrape product prices", description: "", jobs: ["Python", "Web Scraping"].map((name, id) => ({ id, name })), budget: { minimum: 50, maximum: 150 } });
+    const text = draftProposal(scrape, advise(scrape), "Dima");
+    expect(text).toContain("scraping, data extraction and automation with Python");
+    expect(text).toContain("in what format do you need the results");
+    expect(text).not.toContain("portfolio");
+    const article = project({ title: "Blog articles about travel", description: "", jobs: [{ id: 1, name: "Article Writing" }], budget: { minimum: 30, maximum: 80 } });
+    const words = draftProposal(article, advise(article), "Dima");
+    expect(words).toContain("natural English");
+    expect(advise(article).kind.kind).toBe("writing");
   });
 });

@@ -1,9 +1,13 @@
 import type { Project } from "./types";
 
-export type Kind = "fix" | "landing" | "website" | "shop" | "webapp";
+/** The areas of work the bot looks for: everything the AI can do from start to finish. */
+export type Area = "web" | "writing" | "translation" | "script" | "bot" | "data";
+
+export type Kind = "fix" | "landing" | "website" | "shop" | "webapp" | Exclude<Area, "web">;
 
 export interface KindInfo {
   kind: Kind;
+  area: Area;
   /** Russian name shown in Telegram. */
   label: string;
   /** Usual fixed price range in US dollars for a new freelancer. */
@@ -15,14 +19,28 @@ export interface KindInfo {
 }
 
 export const KINDS: Record<Kind, KindInfo> = {
-  fix: { kind: "fix", label: "правка или доработка", usd: [40, 150], days: [1, 2], hours: [3, 8] },
-  landing: { kind: "landing", label: "лендинг", usd: [150, 400], days: [3, 5], hours: [12, 25] },
-  website: { kind: "website", label: "сайт на несколько страниц", usd: [300, 900], days: [5, 10], hours: [25, 60] },
-  shop: { kind: "shop", label: "интернет-магазин", usd: [700, 1800], days: [10, 20], hours: [50, 120] },
-  webapp: { kind: "webapp", label: "веб-приложение", usd: [900, 3000], days: [14, 30], hours: [80, 200] },
+  fix: { kind: "fix", area: "web", label: "правка или доработка", usd: [40, 150], days: [1, 2], hours: [3, 8] },
+  landing: { kind: "landing", area: "web", label: "лендинг", usd: [150, 400], days: [3, 5], hours: [12, 25] },
+  website: { kind: "website", area: "web", label: "сайт на несколько страниц", usd: [300, 900], days: [5, 10], hours: [25, 60] },
+  shop: { kind: "shop", area: "web", label: "интернет-магазин", usd: [700, 1800], days: [10, 20], hours: [50, 120] },
+  webapp: { kind: "webapp", area: "web", label: "веб-приложение", usd: [900, 3000], days: [14, 30], hours: [80, 200] },
+  writing: { kind: "writing", area: "writing", label: "тексты и статьи", usd: [20, 120], days: [1, 3], hours: [2, 8] },
+  translation: { kind: "translation", area: "translation", label: "перевод", usd: [20, 150], days: [1, 3], hours: [2, 8] },
+  script: { kind: "script", area: "script", label: "скрипт, парсер или автоматизация", usd: [50, 300], days: [1, 4], hours: [4, 15] },
+  bot: { kind: "bot", area: "bot", label: "бот или ИИ-ассистент", usd: [100, 600], days: [3, 7], hours: [10, 40] },
+  data: { kind: "data", area: "data", label: "таблицы и данные", usd: [30, 200], days: [1, 3], hours: [3, 10] },
 };
 
-const KIND_WORDS: Record<Kind, RegExp[]> = {
+export const AREA_LABELS: Record<Area, string> = {
+  web: "сайты и веб-приложения",
+  writing: "тексты",
+  translation: "переводы",
+  script: "парсеры и автоматизация",
+  bot: "боты и ИИ",
+  data: "таблицы и данные",
+};
+
+const WEB_KIND_WORDS: Record<"fix" | "landing" | "website" | "shop" | "webapp", RegExp[]> = {
   fix: [/\bfix(es|ing)?\b/, /\bbugs?\b/, /\btweaks?\b/, /\bsmall (changes|updates?|edits?)\b/, /\bissues?\b/, /\bnot working\b/, /\bminor\b/],
   landing: [/\blanding( page)?\b/, /\bone[- ]page\b/, /\bsingle[- ]page (site|website)\b/, /\bsales page\b/],
   website: [/\bwebsites?\b/, /\bweb ?site\b/, /\bportfolio\b/, /\bcompany site\b/, /\bbusiness site\b/, /\bredesign\b/],
@@ -42,41 +60,25 @@ const KIND_WORDS: Record<Kind, RegExp[]> = {
   ],
 };
 
-/** Words that show the job is web development the bot is meant to find. */
-const WEB_WORDS: RegExp[] = [
-  /\bweb ?sites?\b/,
-  /\blanding\b/,
-  /\breact(\.?js)?\b/,
-  /\bnext\.?js\b/,
-  /\bvue(\.?js)?\b/,
-  /\bfront[- ]?end\b/,
-  /\bfull[- ]?stack\b/,
-  /\bweb ?app(lication)?s?\b/,
-  /\bweb development\b/,
-  /\bweb design\b/,
-  /\bhtml5?\b/,
-  /\bcss3?\b/,
-  /\btailwind\b/,
-  /\btypescript\b/,
-  /\bnode\.?js\b/,
-  /\bjavascript\b/,
-  /\bsaas\b/,
-  /\bdashboard\b/,
-  /\bfigma to (html|react|code)\b/,
-  /\bresponsive\b/,
-];
+interface AreaRules {
+  /** Words in a title that show the job belongs to this area. */
+  title: RegExp[];
+  /** Freelancer.com skills (lower case) of this area. */
+  jobs: RegExp[];
+  /** Skills that on their own mean the job is in this area. */
+  core: RegExp[];
+}
 
-const WEB_JOBS = [
+const exact = (names: string[]) => names.map((n) => new RegExp(`^${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+
+const WEB_CORE = exact([
   "website design",
   "web development",
   "html",
   "html5",
   "css",
-  "javascript",
   "react.js",
   "next.js",
-  "node.js",
-  "typescript",
   "frontend development",
   "front end development",
   "full stack development",
@@ -85,7 +87,161 @@ const WEB_JOBS = [
   "vue.js",
   "tailwind css",
   "web application",
-];
+]);
+
+export const AREAS: Record<Area, AreaRules> = {
+  web: {
+    title: [
+      /\bweb ?sites?\b/,
+      /\blanding\b/,
+      /\breact(\.?js)?\b/,
+      /\bnext\.?js\b/,
+      /\bvue(\.?js)?\b/,
+      /\bfront[- ]?end\b/,
+      /\bfull[- ]?stack\b/,
+      /\bweb ?app(lication)?s?\b/,
+      /\bweb development\b/,
+      /\bweb design\b/,
+      /\bhtml5?\b/,
+      /\bcss3?\b/,
+      /\btailwind\b/,
+      /\btypescript\b/,
+      /\bnode\.?js\b/,
+      /\bjavascript\b/,
+      /\bsaas\b/,
+      /\bdashboard\b/,
+      /\bfigma to (html|react|code)\b/,
+      /\bresponsive\b/,
+    ],
+    jobs: [...WEB_CORE, ...exact(["javascript", "node.js", "typescript"])],
+    core: WEB_CORE,
+  },
+  writing: {
+    title: [
+      /\barticles?\b/,
+      /\bblog\b/,
+      /\bcopywrit(er|ers|ing)\b/,
+      /\bcontent (writ(er|ers|ing)|creation)\b/,
+      /\bghostwrit\w*/,
+      /\bproofread\w*/,
+      /\bproduct descriptions?\b/,
+      /\bnewsletters?\b/,
+      /\bpress releases?\b/,
+      /\be-?books?\b/,
+      /\bseo (articles?|content|texts?)\b/,
+      /\bwriters?\b/,
+      /\bwriting\b/,
+    ],
+    jobs: [
+      ...exact([
+        "article writing",
+        "content writing",
+        "copywriting",
+        "ghostwriting",
+        "blog",
+        "blog writing",
+        "creative writing",
+        "technical writing",
+        "research writing",
+        "proofreading",
+        "editing",
+        "product descriptions",
+        "seo writing",
+        "report writing",
+        "article rewriting",
+        "ebook writing",
+      ]),
+    ],
+    core: exact([
+      "article writing",
+      "content writing",
+      "copywriting",
+      "ghostwriting",
+      "blog writing",
+      "creative writing",
+      "technical writing",
+      "proofreading",
+      "product descriptions",
+      "article rewriting",
+      "ebook writing",
+    ]),
+  },
+  translation: {
+    title: [/\btranslat\w*/, /\blocali[sz](e|ation)\b/],
+    jobs: [/translat/, /^locali[sz]ation$/],
+    core: [/translat/, /^locali[sz]ation$/],
+  },
+  script: {
+    title: [
+      /\bscrap(e|er|ers|ing)\b/,
+      /\bcrawl(er|ing)?\b/,
+      /\bdata (extraction|mining|scraping|collection)\b/,
+      /\bpython\b/,
+      /\bautomat(e|ion|ing)\b/,
+      /\bselenium\b/,
+      /\bpuppeteer\b/,
+      /\bplaywright\b/,
+      /\bscripts?\b/,
+      /\bapi integration\b/,
+    ],
+    jobs: exact(["python", "web scraping", "data mining", "data extraction", "automation", "selenium webdriver", "selenium", "scrapy", "beautiful soup", "api", "software automation"]),
+    core: exact(["python", "web scraping", "data mining", "data extraction", "automation", "scrapy", "software automation"]),
+  },
+  bot: {
+    title: [
+      /\bchat ?bots?\b/,
+      /\bbots?\b/,
+      /\bai (agents?|assistants?|automation|integration)\b/,
+      /\b(openai|chatgpt|gpt|llm|langchain|n8n|zapier)\b/,
+    ],
+    jobs: exact([
+      "telegram api",
+      "chatbot",
+      "discord",
+      "openai",
+      "chatgpt",
+      "ai chatbot development",
+      "artificial intelligence",
+      "ai development",
+      "ai agents",
+      "langchain",
+      "n8n",
+      "zapier",
+    ]),
+    core: exact(["telegram api", "chatbot", "discord", "openai", "chatgpt", "ai chatbot development", "artificial intelligence", "ai development", "ai agents", "langchain"]),
+  },
+  data: {
+    title: [
+      /\bexcel\b/,
+      /\bspreadsheets?\b/,
+      /\bgoogle sheets?\b/,
+      /\bdata (analysis|analyst|cleaning|cleansing|processing|visuali[sz]ation)\b/,
+      /\bpower ?bi\b/,
+      /\bvba\b/,
+      /\bcsv\b/,
+      /\bpivot tables?\b/,
+    ],
+    jobs: exact([
+      "excel",
+      "microsoft excel",
+      "google sheets",
+      "spreadsheets",
+      "data processing",
+      "data analysis",
+      "data cleansing",
+      "data visualization",
+      "statistics",
+      "power bi",
+      "vba",
+      "excel vba",
+      "tableau",
+    ]),
+    core: exact(["excel", "microsoft excel", "google sheets", "spreadsheets", "data processing", "data analysis", "data cleansing", "power bi", "vba", "excel vba"]),
+  },
+};
+
+/** When two areas fit equally well, the earlier one wins. */
+const AREA_ORDER: Area[] = ["bot", "script", "data", "translation", "writing", "web"];
 
 export function projectText(p: Project): { title: string; body: string; jobs: string[] } {
   return {
@@ -99,66 +255,63 @@ function hits(res: RegExp[], text: string): number {
   return res.reduce((n, re) => n + (re.test(text) ? 1 : 0), 0);
 }
 
-/** Skills that on their own mean the job is building a site or a web app. */
-const CORE_JOBS = [
-  "website design",
-  "web development",
-  "html",
-  "html5",
-  "css",
-  "react.js",
-  "next.js",
-  "frontend development",
-  "front end development",
-  "full stack development",
-  "landing pages",
-  "web design",
-  "vue.js",
-  "tailwind css",
-  "web application",
-];
+function countJobs(jobs: string[], res: RegExp[]): number {
+  return jobs.filter((j) => res.some((re) => re.test(j))).length;
+}
 
-/** How strongly the project looks like web development; 0 means not at all. */
-export function webScore(p: Project): number {
-  const t = projectText(p);
-  return hits(WEB_WORDS, t.title) * 3 + hits(WEB_WORDS, t.body) + t.jobs.filter((j) => WEB_JOBS.includes(j)).length * 2;
+function pickBest(areas: Area[], score: (a: Area) => number): Area {
+  return areas.reduce((best, a) => (score(a) > score(best) ? a : best), areas[0]);
 }
 
 /**
- * Whether this is a web development job. A mention of a website in the text is
- * not enough (writers and sales jobs mention them too): the title must be about
- * web work, or most of the listed skills must be web skills.
+ * Which area of work this project is in, or null when the bot should skip it.
+ * A word somewhere in the text is not enough (sales and writing posts mention
+ * websites too): the title must name the work, or most of the listed skills
+ * must belong to the areas the bot looks for.
  */
-export function isWebJob(p: Project): boolean {
+export function matchArea(p: Project): Area | null {
   const t = projectText(p);
-  const web = t.jobs.filter((j) => WEB_JOBS.includes(j)).length;
-  const core = t.jobs.filter((j) => CORE_JOBS.includes(j)).length;
-  const share = t.jobs.length ? web / t.jobs.length : 0;
-  const titleHit = hits(WEB_WORDS, t.title) > 0;
-  if (titleHit && (t.jobs.length === 0 || web > 0)) return true;
-  return core > 0 && share >= 0.5;
+  const jobHits = (a: Area) => countJobs(t.jobs, AREAS[a].jobs);
+  const titled = AREA_ORDER.filter((a) => hits(AREAS[a].title, t.title) > 0 && (t.jobs.length === 0 || jobHits(a) > 0));
+  if (titled.length) return pickBest(titled, jobHits);
+
+  if (!t.jobs.length) return null;
+  const relevant = t.jobs.filter((j) => AREA_ORDER.some((a) => AREAS[a].jobs.some((re) => re.test(j)))).length;
+  if (relevant / t.jobs.length < 0.5) return null;
+  const withCore = AREA_ORDER.filter((a) => countJobs(t.jobs, AREAS[a].core) > 0);
+  return withCore.length ? pickBest(withCore, jobHits) : null;
 }
 
-/** The web skills this project asks for, as named on Freelancer.com. */
-export function matchedSkills(p: Project): string[] {
-  return (p.jobs ?? []).map((j) => j.name).filter((n) => WEB_JOBS.includes(n.toLowerCase()));
+/** How strongly the project fits its area; higher is better. */
+export function areaScore(p: Project, area: Area): number {
+  const t = projectText(p);
+  return hits(AREAS[area].title, t.title) * 3 + countJobs(t.jobs, AREAS[area].jobs) * 2;
+}
+
+/** The project's skills that belong to the area, as named on Freelancer.com. */
+export function matchedSkills(p: Project, area: Area | null = matchArea(p)): string[] {
+  if (!area) return [];
+  return (p.jobs ?? []).map((j) => j.name).filter((n) => AREAS[area].jobs.some((re) => re.test(n.toLowerCase())));
 }
 
 /** Guess what kind of job this is, to price it. */
 export function classify(p: Project): KindInfo {
+  const area = matchArea(p) ?? "web";
+  if (area !== "web") return KINDS[area];
+
   const t = projectText(p);
-  const order: Kind[] = ["webapp", "shop", "website", "landing", "fix"];
+  const order = ["webapp", "shop", "website", "landing", "fix"] as const;
   let best: Kind = "website";
   let bestScore = -1;
   for (const kind of order) {
-    const score = hits(KIND_WORDS[kind], t.title) * 3 + hits(KIND_WORDS[kind], t.body);
+    const score = hits(WEB_KIND_WORDS[kind], t.title) * 3 + hits(WEB_KIND_WORDS[kind], t.body);
     if (score > bestScore) {
       best = kind;
       bestScore = score;
     }
   }
   // A small fix named in the title wins over the size of the site it is on.
-  if (hits(KIND_WORDS.fix, t.title) > 0 && !/\b(build|create|develop|new|from scratch)\b/.test(t.title)) {
+  if (hits(WEB_KIND_WORDS.fix, t.title) > 0 && !/\b(build|create|develop|new|from scratch)\b/.test(t.title)) {
     best = "fix";
   }
   if (bestScore <= 0) best = "website";
