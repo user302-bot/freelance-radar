@@ -43,6 +43,50 @@ describe("filter", () => {
     expect(judge(project({ frontend_project_status: "closed" }), cfg).ok).toBe(false);
   });
 
+  // Posts the bot let through on its first live day (Dec 16), shortened.
+  it("skips writing, sales, self-promotion and products for sale", () => {
+    const writers = project({
+      title: "Entry level Content writers and blog writers needed",
+      description: "I need entry-level content and blog writers to create Blog articles for your website focused on Business and marketing.",
+      jobs: ["Copywriting", "Proofreading", "Blog", "Technical Writing", "Ghostwriting", "Article Writing"].map((name, id) => ({ id, name })),
+    });
+    const sales = project({
+      title: "B2B International Sales Freelancers | Work From Home | Sales - Bases Earnings",
+      description: "International B2B Sales Freelancer Company. Website: https://example.net/ About the Company...",
+      jobs: ["Sales", "Sales Promotion", "Sales Management", "B2B Marketing", "Business Development"].map((name, id) => ({ id, name })),
+    });
+    const qa = project({
+      title: "QA Automation for Reliable Software Delivery",
+      description: "Experienced QA Automation Engineer specialising in Playwright, Selenium, TypeScript, Python. My day-to-day work involves analysing business requirements.",
+      jobs: ["Typescript", "Java", "Python", "Testing / QA", "Test Automation", "Selenium"].map((name, id) => ({ id, name })),
+    });
+    const wallpaper = project({
+      title: 'Sell Fully Functional Wallpaper App for Laptops - "LiveWall"',
+      description: "We are offering LiveWall, a feature-packed wallpaper app tailored for laptops.",
+      jobs: ["Website Design", "Graphic Design", "Mobile App Development", "iPhone", "Game Development"].map((name, id) => ({ id, name })),
+    });
+    for (const p of [writers, sales, qa, wallpaper]) expect(judge(p, cfg).ok, p.title).toBe(false);
+  });
+
+  it("still finds real web jobs", () => {
+    const bakery = project({
+      title: "New website for my bakery",
+      description: "Five pages, menu and contact form. Mobile friendly.",
+      jobs: ["Website Design", "HTML", "PHP", "Graphic Design"].map((name, id) => ({ id, name })),
+    });
+    const fix = project({
+      title: "Fix navigation bug",
+      description: "Menu does not open on iPhone.",
+      jobs: ["React.js", "CSS"].map((name, id) => ({ id, name })),
+    });
+    const portfolio = project({
+      title: "Portfolio site for a photographer",
+      description: "I am a photographer and need a clean portfolio with galleries.",
+      jobs: ["Website Design", "Web Development"].map((name, id) => ({ id, name })),
+    });
+    for (const p of [bakery, fix, portfolio]) expect(judge(p, cfg).ok, p.title).toBe(true);
+  });
+
   it("reads custom settings", () => {
     const c = readConfig(makeEnv({ SEARCH_QUERIES: "Vue, Nuxt ", MIN_BUDGET_USD: "100", MAX_PER_RUN: "999" }));
     expect(c.queries).toEqual(["vue", "nuxt"]);

@@ -44,8 +44,7 @@ const KIND_WORDS: Record<Kind, RegExp[]> = {
 
 /** Words that show the job is web development the bot is meant to find. */
 const WEB_WORDS: RegExp[] = [
-  /\bwebsites?\b/,
-  /\bweb ?site\b/,
+  /\bweb ?sites?\b/,
   /\blanding\b/,
   /\breact(\.?js)?\b/,
   /\bnext\.?js\b/,
@@ -100,10 +99,44 @@ function hits(res: RegExp[], text: string): number {
   return res.reduce((n, re) => n + (re.test(text) ? 1 : 0), 0);
 }
 
+/** Skills that on their own mean the job is building a site or a web app. */
+const CORE_JOBS = [
+  "website design",
+  "web development",
+  "html",
+  "html5",
+  "css",
+  "react.js",
+  "next.js",
+  "frontend development",
+  "front end development",
+  "full stack development",
+  "landing pages",
+  "web design",
+  "vue.js",
+  "tailwind css",
+  "web application",
+];
+
 /** How strongly the project looks like web development; 0 means not at all. */
 export function webScore(p: Project): number {
   const t = projectText(p);
   return hits(WEB_WORDS, t.title) * 3 + hits(WEB_WORDS, t.body) + t.jobs.filter((j) => WEB_JOBS.includes(j)).length * 2;
+}
+
+/**
+ * Whether this is a web development job. A mention of a website in the text is
+ * not enough (writers and sales jobs mention them too): the title must be about
+ * web work, or most of the listed skills must be web skills.
+ */
+export function isWebJob(p: Project): boolean {
+  const t = projectText(p);
+  const web = t.jobs.filter((j) => WEB_JOBS.includes(j)).length;
+  const core = t.jobs.filter((j) => CORE_JOBS.includes(j)).length;
+  const share = t.jobs.length ? web / t.jobs.length : 0;
+  const titleHit = hits(WEB_WORDS, t.title) > 0;
+  if (titleHit && (t.jobs.length === 0 || web > 0)) return true;
+  return core > 0 && share >= 0.5;
 }
 
 /** The web skills this project asks for, as named on Freelancer.com. */
