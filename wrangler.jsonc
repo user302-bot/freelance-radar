@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "freelance-radar",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Created automatically on the first deploy; keeps the chat id and the projects already sent.
+  "kv_namespaces": [{ "binding": "STATE" }],
+  // Check Freelancer.com every 10 minutes.
+  "triggers": { "crons": ["*/10 * * * *"] },
+  "observability": { "enabled": true },
+  "vars": {
+    "SEARCH_QUERIES": "website, landing page, react, next.js, web app",
+    "EXCLUDE_WORDS": "wordpress, woocommerce, elementor, shopify, wix, squarespace, webflow, tilda, joomla, drupal, magento",
+    "MIN_BUDGET_USD": "50",
+    "MIN_HOURLY_USD": "10",
+    "MAX_BIDS": "80",
+    "MAX_PER_RUN": "8",
+    "SIGNATURE": "Dima"
+  }
+}
