@@ -3,6 +3,8 @@
   "name": "freelance-radar",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
+  // Public address on workers.dev: Telegram sends messages to it.
+  "workers_dev": true,
   // Created automatically on the first deploy; keeps the chat id and the projects already sent.
   "kv_namespaces": [{ "binding": "STATE" }],
   // Check Freelancer.com every 10 minutes.
