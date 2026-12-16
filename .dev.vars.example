@@ -1,1 +1,4 @@
 TELEGRAM_BOT_TOKEN=paste-the-token-from-BotFather
+
+# Optional: Freelancer.com access token, turns on the Send button for proposals
+# FREELANCER_TOKEN=paste-your-freelancer-token

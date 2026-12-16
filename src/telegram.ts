@@ -6,6 +6,10 @@ export interface InlineButton {
   callback_data?: string;
 }
 
+export interface TgMessage {
+  message_id?: number;
+}
+
 export class TelegramError extends Error {
   constructor(
     message: string,
@@ -42,8 +46,8 @@ export class Telegram {
     return body.result as T;
   }
 
-  send(chatId: number, html: string, buttons?: InlineButton[][]): Promise<unknown> {
-    return this.call("sendMessage", {
+  send(chatId: number, html: string, buttons?: InlineButton[][]): Promise<TgMessage> {
+    return this.call<TgMessage>("sendMessage", {
       chat_id: chatId,
       text: html,
       parse_mode: "HTML",
@@ -52,8 +56,18 @@ export class Telegram {
     });
   }
 
-  sendPlain(chatId: number, text: string): Promise<unknown> {
-    return this.call("sendMessage", { chat_id: chatId, text, link_preview_options: { is_disabled: true } });
+  sendPlain(chatId: number, text: string, buttons?: InlineButton[][]): Promise<TgMessage> {
+    return this.call<TgMessage>("sendMessage", {
+      chat_id: chatId,
+      text,
+      link_preview_options: { is_disabled: true },
+      ...(buttons ? { reply_markup: { inline_keyboard: buttons } } : {}),
+    });
+  }
+
+  /** Take the buttons off a message, so Send cannot be pressed twice. */
+  removeButtons(chatId: number, messageId: number): Promise<unknown> {
+    return this.call("editMessageReplyMarkup", { chat_id: chatId, message_id: messageId, reply_markup: { inline_keyboard: [] } });
   }
 
   answerCallback(id: string, text?: string): Promise<unknown> {

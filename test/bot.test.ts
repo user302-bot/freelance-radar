@@ -166,6 +166,80 @@ describe("handleUpdate", () => {
   });
 });
 
+describe("sending proposals", () => {
+  const press = (data: string, messageId = 600) => ({
+    callback_query: { id: "cb", data, message: { message_id: messageId, chat: { id: 42 } } },
+  });
+  const bidCalls = <T extends { url: string }>(calls: T[]) => calls.filter((c) => c.url.includes("/api/projects/0.1/bids/"));
+
+  it("shows no Send button without a Freelancer token", async () => {
+    const env = await linked();
+    const { fn, calls } = fakeFetch({ single: project() });
+    await handleUpdate(env, press("d:1001"), deps(fn));
+    expect(telegramCalls(calls, "sendMessage")[0].body?.reply_markup).toBeUndefined();
+    await handleUpdate(env, press("s:1001"), deps(fn));
+    expect(bidCalls(calls)).toHaveLength(0);
+  });
+
+  it("sends the draft only after Send is pressed, and only once", async () => {
+    const env = await linked({ FREELANCER_TOKEN: "tok" });
+    const { fn, calls } = fakeFetch({ single: project() });
+    await handleUpdate(env, press("d:1001"), deps(fn));
+    const draftMsg = telegramCalls(calls, "sendMessage")[0].body;
+    expect(JSON.stringify(draftMsg?.reply_markup)).toContain("s:1001");
+    expect(bidCalls(calls)).toHaveLength(0);
+
+    await handleUpdate(env, press("s:1001", 501), deps(fn));
+    const bids = bidCalls(calls);
+    expect(bids).toHaveLength(1);
+    expect(bids[0].body).toMatchObject({ project_id: 1001, bidder_id: 555, amount: 350, milestone_percentage: 100 });
+    expect(String(bids[0].body?.description)).toContain("My price is $350.");
+    expect(bids[0].headers["freelancer-oauth-v1"]).toBe("tok");
+    expect(telegramCalls(calls, "editMessageReplyMarkup")).toHaveLength(1);
+    expect(String(telegramCalls(calls, "sendMessage").at(-1)?.body?.text)).toContain("✅ Отклик отправлен: $350");
+    expect((await loadState(env.STATE as unknown as KVNamespace)).bidderId).toBe(555);
+
+    await handleUpdate(env, press("s:1001", 501), deps(fn));
+    expect(bidCalls(calls)).toHaveLength(1);
+    expect(String(telegramCalls(calls, "sendMessage").at(-1)?.body?.text)).toBe("Отклик на этот заказ уже отправлен.");
+  });
+
+  it("lets a reply change the text, price and days", async () => {
+    const env = await linked({ FREELANCER_TOKEN: "tok" });
+    const { fn, calls } = fakeFetch({ single: project() });
+    await handleUpdate(env, press("d:1001"), deps(fn));
+    const own = "Hello! I have built many landing pages in Next.js and can start today. ".repeat(3).trim();
+    await handleUpdate(
+      env,
+      { message: { message_id: 700, chat: { id: 42, type: "private" }, text: `Цена: 400\nСрок: 6\n\n${own}`, reply_to_message: { message_id: 501 } } },
+      deps(fn),
+    );
+    expect(String(telegramCalls(calls, "sendMessage").at(-1)?.body?.text)).toContain("Черновик обновлён: $400, срок 6 дн.");
+    await handleUpdate(env, press("s:1001", 502), deps(fn));
+    expect(bidCalls(calls)[0].body).toMatchObject({ amount: 400, period: 6, description: own });
+  });
+
+  it("reports a refused proposal and lets you try again", async () => {
+    const env = await linked({ FREELANCER_TOKEN: "tok" });
+    const { fn, calls } = fakeFetch({ single: project(), bidStatus: 409 });
+    await handleUpdate(env, press("s:1001"), deps(fn));
+    const last = telegramCalls(calls, "sendMessage").at(-1)?.body;
+    expect(String(last?.text)).toContain("You have used all your bids");
+    expect(JSON.stringify(last?.reply_markup)).toContain("s:1001");
+    const ok = fakeFetch({ single: project() });
+    await handleUpdate(env, press("s:1001"), deps(ok.fn));
+    expect(bidCalls(ok.calls)).toHaveLength(1);
+  });
+
+  it("does not send to a closed project", async () => {
+    const env = await linked({ FREELANCER_TOKEN: "tok" });
+    const { fn, calls } = fakeFetch({ single: project({ frontend_project_status: "closed" }) });
+    await handleUpdate(env, press("s:1001"), deps(fn));
+    expect(bidCalls(calls)).toHaveLength(0);
+    expect(String(telegramCalls(calls, "sendMessage").at(-1)?.body?.text)).toContain("уже закрыт");
+  });
+});
+
 describe("worker", () => {
   const ctx = { waitUntil: (p: Promise<unknown>) => void p, passThroughOnException: () => {} } as unknown as ExecutionContext;
 

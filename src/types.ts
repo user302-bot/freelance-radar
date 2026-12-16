@@ -3,7 +3,7 @@ export interface Env {
   STATE: KVNamespace;
   /** Secret: token from @BotFather. */
   TELEGRAM_BOT_TOKEN?: string;
-  /** Secret, optional: Freelancer.com access token. */
+  /** Secret, optional: Freelancer.com access token. Needed to send proposals with the button. */
   FREELANCER_TOKEN?: string;
   /** Comma separated search phrases. */
   SEARCH_QUERIES?: string;
@@ -67,4 +67,15 @@ export interface State {
   lastSentCount?: number;
   lastError?: string;
   totalSent?: number;
+  /** Your Freelancer.com user id, read once with the token. */
+  bidderId?: number;
+}
+
+/** A proposal waiting for the Send button. */
+export interface Draft {
+  text: string;
+  amount: number;
+  days: number;
+  type: "fixed" | "hourly";
+  sign: string;
 }

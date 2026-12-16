@@ -1,3 +1,4 @@
+import { alreadySent, draftSummary, loadDraft, parseEdit, projectOfMessage, saveDraft, sendBid, sendButton } from "./bids";
 import { hasSecret, readConfig, tgBase, type Config } from "./config";
 import { judge } from "./filter";
 import { draftMessage, plural, projectMessage } from "./format";
@@ -42,7 +43,7 @@ export const COMMANDS = [
 const HELP = [
   "Каждые 10 минут я проверяю новые заказы на Freelancer.com и присылаю подходящие сюда: сайты и веб-приложения, тексты, переводы, парсеры и автоматизацию, ботов и ИИ, таблицы и данные.",
   "",
-  "К каждому заказу пишу цену, которую можно поставить, и почему. Кнопка «Черновик отклика» пришлёт текст на английском: поправьте его и отправьте сами на сайте. Сам я ничего на сайт не отправляю.",
+  "К каждому заказу пишу цену, которую можно поставить, и почему. Кнопка «Черновик отклика» пришлёт текст на английском. Если добавлен ключ FREELANCER_TOKEN, под черновиком будет кнопка «Отправить отклик»: только после её нажатия отклик уходит на Freelancer.com. Чтобы изменить текст, ответьте на черновик своим.",
   "",
   "/check проверить сейчас",
   "/status как дела у бота",
@@ -143,8 +144,8 @@ async function sendProject(tg: Telegram, chatId: number, p: Project, owner: Owne
 }
 
 interface TgUpdate {
-  message?: { chat?: { id: number; type?: string }; text?: string };
-  callback_query?: { id: string; data?: string; message?: { chat?: { id: number } } };
+  message?: { message_id?: number; chat?: { id: number; type?: string }; text?: string; reply_to_message?: { message_id?: number } };
+  callback_query?: { id: string; data?: string; message?: { message_id?: number; chat?: { id: number } } };
 }
 
 /** Handle one update that Telegram sent to the webhook. */
@@ -156,17 +157,30 @@ export async function handleUpdate(env: Env, update: TgUpdate, deps: Deps = real
   if (update.callback_query) {
     const cq = update.callback_query;
     const chatId = cq.message?.chat?.id;
-    const m = /^d:(\d+)$/.exec(cq.data ?? "");
+    const m = /^([ds]):(\d+)$/.exec(cq.data ?? "");
     if (!m || chatId === undefined || chatId !== state.chatId) {
       await tg.answerCallback(cq.id).catch(() => undefined);
       return;
     }
+    const projectId = Number(m[2]);
+    if (m[1] === "s") {
+      await tg.answerCallback(cq.id, "Отправляю отклик").catch(() => undefined);
+      const r = await sendBid(env, deps, tg, state, chatId, projectId, cq.message?.message_id);
+      if (r.stateChanged) await saveState(env.STATE, state);
+      return;
+    }
     const cfg = readConfig(env);
     try {
-      const { project } = await getProject(env, cfg, Number(m[1]), deps.fetch);
+      const { project } = await getProject(env, cfg, projectId, deps.fetch);
       const price = advise(project);
+      const text = draftProposal(project, price, cfg.signature);
+      const canSend = hasSecret(env.FREELANCER_TOKEN);
       await tg.answerCallback(cq.id, "Готовлю черновик");
-      await tg.sendPlain(chatId, draftMessage(price, draftProposal(project, price, cfg.signature)));
+      const sent = await tg.sendPlain(chatId, draftMessage(price, text, canSend), canSend ? sendButton(projectId) : undefined);
+      if (canSend) {
+        const draft = { text, amount: price.amount, days: price.days, type: price.type, sign: price.currencySign };
+        await saveDraft(env.STATE, projectId, draft, sent?.message_id);
+      }
     } catch (err) {
       await tg.answerCallback(cq.id, "Не получилось загрузить заказ").catch(() => undefined);
       await tg.sendPlain(chatId, `Не получилось сделать черновик. ${errorText(err)}`).catch(() => undefined);
@@ -194,6 +208,36 @@ export async function handleUpdate(env: Env, update: TgUpdate, deps: Deps = real
   }
   if (chatId !== state.chatId) return; // strangers get nothing
 
+  // A reply to a draft replaces its text (and, if given, the price and days).
+  const repliedTo = msg.reply_to_message?.message_id;
+  if (repliedTo && msg.text && !msg.text.startsWith("/")) {
+    const projectId = await projectOfMessage(env.STATE, repliedTo);
+    if (!projectId) {
+      await tg.sendPlain(chatId, "Чтобы изменить отклик, ответьте на сообщение с черновиком.");
+      return;
+    }
+    if (await alreadySent(env.STATE, projectId)) {
+      await tg.sendPlain(chatId, "Отклик на этот заказ уже отправлен, изменить его можно только на сайте.");
+      return;
+    }
+    const draft = await loadDraft(env.STATE, projectId);
+    if (!draft) {
+      await tg.sendPlain(chatId, "Черновик устарел. Нажмите «Черновик отклика» под заказом ещё раз.");
+      return;
+    }
+    const edit = parseEdit(msg.text);
+    if (edit.text) draft.text = edit.text;
+    if (edit.amount) draft.amount = edit.amount;
+    if (edit.days) draft.days = edit.days;
+    const confirm = await tg.sendPlain(
+      chatId,
+      `Черновик обновлён: ${draftSummary(draft)}, ${draft.text.length} симв. Отправить его на Freelancer.com?`,
+      sendButton(projectId),
+    );
+    await saveDraft(env.STATE, projectId, draft, confirm?.message_id);
+    return;
+  }
+
   switch (cmd) {
     case "/pause":
       state.paused = true;
@@ -206,7 +250,7 @@ export async function handleUpdate(env: Env, update: TgUpdate, deps: Deps = real
       await tg.sendPlain(chatId, "Снова присылаю заказы. Следующая проверка в течение 10 минут.");
       return;
     case "/status":
-      await tg.send(chatId, statusText(state, readConfig(env), deps.now()));
+      await tg.send(chatId, statusText(state, readConfig(env), deps.now(), hasSecret(env.FREELANCER_TOKEN)));
       return;
     case "/check": {
       await tg.sendPlain(chatId, "Проверяю…");
@@ -220,7 +264,7 @@ export async function handleUpdate(env: Env, update: TgUpdate, deps: Deps = real
   }
 }
 
-export function statusText(state: State, cfg: Config, now: number): string {
+export function statusText(state: State, cfg: Config, now: number, canSend = false): string {
   const last = state.lastRunAt ? `${Math.round((now - state.lastRunAt) / 60)} мин назад` : "ещё не было";
   const sent = state.totalSent ?? 0;
   return [
@@ -232,5 +276,6 @@ export function statusText(state: State, cfg: Config, now: number): string {
     `Ищу: ${e(cfg.queries.join(", "))}`,
     `Пропускаю: ${e(cfg.exclude.join(", "))}`,
     `Мин. бюджет: $${cfg.minBudgetUsd} (фикс), $${cfg.minHourlyUsd}/час`,
+    canSend ? "Отправка откликов кнопкой: включена" : "Отправка откликов кнопкой: выключена (нет FREELANCER_TOKEN)",
   ].join("\n");
 }

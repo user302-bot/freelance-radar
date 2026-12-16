@@ -93,10 +93,13 @@ export function projectMessage(p: Project, owner: Owner | undefined, price: Pric
 }
 
 /** The draft as a separate plain message, easy to copy. */
-export function draftMessage(price: PriceAdvice, proposal: string): string {
+export function draftMessage(price: PriceAdvice, proposal: string, canSend = false): string {
   const head =
     price.type === "hourly"
       ? `Ставка: ${price.currencySign}${price.amount}/час`
       : `Сумма: ${price.currencySign}${price.amount}, срок: ${price.days} дн.`;
-  return `${head}\nЧерновик отклика (поправьте и отправьте сами на сайте):\n\n${proposal}`;
+  const how = canSend
+    ? "Черновик отклика. Чтобы изменить текст, ответьте на это сообщение своим текстом; первой строкой можно написать «Цена: 300» и «Срок: 5». На Freelancer.com отклик уйдёт, только когда нажмёте «Отправить отклик»."
+    : "Черновик отклика (поправьте и отправьте сами на сайте):";
+  return `${head}\n${how}\n\n${proposal}`;
 }

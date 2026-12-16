@@ -8,9 +8,12 @@ export class MemoryKV {
     if (v === undefined) return null;
     return type === "json" ? JSON.parse(v) : v;
   }
-  async put(key: string, value: string): Promise<void> {
+  async put(key: string, value: string, _opts?: unknown): Promise<void> {
     this.puts++;
     this.data.set(key, value);
+  }
+  async delete(key: string): Promise<void> {
+    this.data.delete(key);
   }
 }
 
@@ -58,21 +61,33 @@ export function fakeFetch(opts: {
   users?: Record<string, unknown>;
   freelancerStatus?: number;
   single?: Project;
+  /** Answer to placing a bid: 200 by default. */
+  bidStatus?: number;
 }) {
   const calls: Call[] = [];
+  let messageId = 500;
   const fn = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const headers = Object.fromEntries(new Headers(init?.headers).entries());
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ url, body, headers });
     if (url.startsWith("https://api.telegram.org/")) {
-      return Response.json({ ok: true, result: url.endsWith("/getMe") ? { username: "radar_bot" } : true });
+      if (url.endsWith("/getMe")) return Response.json({ ok: true, result: { username: "radar_bot" } });
+      if (url.endsWith("/sendMessage")) return Response.json({ ok: true, result: { message_id: ++messageId } });
+      return Response.json({ ok: true, result: true });
     }
     if (opts.freelancerStatus && opts.freelancerStatus !== 200) {
       return Response.json(
         { status: "error", message: "You must be logged in", error_code: "NOT_AUTHENTICATED" },
         { status: opts.freelancerStatus },
       );
+    }
+    if (url.includes("/api/users/0.1/self/")) return Response.json({ status: "success", result: { id: 555 } });
+    if (url.includes("/api/projects/0.1/bids/")) {
+      if (opts.bidStatus && opts.bidStatus !== 200) {
+        return Response.json({ status: "error", message: "You have used all your bids", error_code: "NO_BIDS" }, { status: opts.bidStatus });
+      }
+      return Response.json({ status: "success", result: { id: 9001 } });
     }
     if (/\/projects\/0\.1\/projects\/\d+\//.test(url)) {
       return Response.json({ status: "success", result: opts.single ?? opts.projects?.[0] });

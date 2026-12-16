@@ -38,8 +38,11 @@ function detailParams(p: URLSearchParams): void {
   p.set("compact", "true");
 }
 
-async function getJson(fetchFn: FetchFn, url: string, env: Env): Promise<Record<string, unknown>> {
-  const res = await fetchFn(url, { headers: headers(env) });
+async function getJson(fetchFn: FetchFn, url: string, env: Env, post?: unknown): Promise<Record<string, unknown>> {
+  const init: RequestInit = post === undefined
+    ? { headers: headers(env) }
+    : { method: "POST", headers: { ...headers(env), "Content-Type": "application/json" }, body: JSON.stringify(post) };
+  const res = await fetchFn(url, init);
   let body: Record<string, unknown> = {};
   try {
     body = (await res.json()) as Record<string, unknown>;
@@ -122,4 +125,36 @@ export async function getProject(
 export function projectUrl(project: Project, cfg: Config): string {
   if (project.seo_url) return `${cfg.apiBase}/projects/${project.seo_url}`;
   return `${cfg.apiBase}/projects/${project.id}`;
+}
+
+/** The id of the Freelancer.com user the token belongs to. */
+export async function getSelfId(env: Env, cfg: Config, fetchFn: FetchFn = (...a) => fetch(...a)): Promise<number> {
+  const body = await getJson(fetchFn, `${cfg.apiBase}/api/users/0.1/self/?compact=true`, env);
+  const id = (body.result as Record<string, unknown> | undefined)?.id;
+  if (typeof id !== "number") throw new FreelancerError("Could not read your user id", 500);
+  return id;
+}
+
+export interface BidInput {
+  projectId: number;
+  bidderId: number;
+  /** In the project's currency; per hour for hourly projects. */
+  amount: number;
+  /** Delivery time in days. */
+  period: number;
+  description: string;
+}
+
+/** Place a bid (a proposal) on a project. Only ever called after the user presses Send. */
+export async function placeBid(env: Env, cfg: Config, bid: BidInput, fetchFn: FetchFn = (...a) => fetch(...a)): Promise<number | undefined> {
+  const body = await getJson(fetchFn, `${cfg.apiBase}/api/projects/0.1/bids/`, env, {
+    project_id: bid.projectId,
+    bidder_id: bid.bidderId,
+    amount: bid.amount,
+    period: bid.period,
+    milestone_percentage: 100,
+    description: bid.description,
+  });
+  const id = (body.result as Record<string, unknown> | undefined)?.id;
+  return typeof id === "number" ? id : undefined;
 }
