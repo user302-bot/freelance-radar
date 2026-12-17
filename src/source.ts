@@ -3,7 +3,8 @@ import { FreelancehuntError, fhAverageBid, fhGetProject, fhSearch } from "./free
 import { FreelancerError, getProject, projectUrl, searchActive } from "./freelancer";
 import { advise, type PriceAdvice } from "./pricing";
 import { draftProposal } from "./proposal";
-import { draftLocalProposal } from "./proposal-local";
+import { aiProposal } from "./ai";
+import { draftLocalProposal, localLanguage } from "./proposal-local";
 import type { Env, Owner, Project } from "./types";
 
 /** Everything that differs between Freelancer.com and Freelancehunt, in one place. */
@@ -25,6 +26,14 @@ export function tokenName(cfg: Config): string {
 export function urlOf(p: Project, cfg: Config): string {
   if (p.source === "freelancehunt") return p.url ?? "https://freelancehunt.com/projects";
   return projectUrl(p, cfg);
+}
+
+/** A proposal written by the AI model, or the template when the model is off or fails. */
+export async function writeProposal(env: Env, cfg: Config, p: Project, price: PriceAdvice): Promise<string> {
+  const local = p.source === "freelancehunt";
+  const lang = local ? localLanguage(p) : "en";
+  const text = await aiProposal(env, cfg, p, price, lang, local ? cfg.signatureLocal : cfg.signature);
+  return text ?? proposalFor(p, price, cfg);
 }
 
 export function proposalFor(p: Project, price: PriceAdvice, cfg: Config): string {

@@ -1,6 +1,10 @@
 /** Bindings and settings the Worker receives from Cloudflare. */
 export interface Env {
   STATE: KVNamespace;
+  /** Workers AI binding, used to write proposals. */
+  AI?: unknown;
+  /** Workers AI model for proposals; "off" uses the templates only. */
+  AI_MODEL?: string;
   /** Secret: token from @BotFather. */
   TELEGRAM_BOT_TOKEN?: string;
   /** Secret: Freelancehunt API token. When set, the bot looks for projects on Freelancehunt. */

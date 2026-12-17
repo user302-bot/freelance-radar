@@ -2,7 +2,7 @@ import { readConfig } from "./config";
 import { FreelancehuntError, fhPlaceBid } from "./freelancehunt";
 import { FreelancerError, getSelfId, placeBid } from "./freelancer";
 import { advise } from "./pricing";
-import { canSend, projectFor, proposalFor, siteName, tokenName, urlOf } from "./source";
+import { canSend, projectFor, writeProposal, siteName, tokenName, urlOf } from "./source";
 import type { Telegram } from "./telegram";
 import type { Draft, Env, State } from "./types";
 
@@ -123,7 +123,7 @@ export async function sendBid(
     if (!draft) {
       const price = advise(project);
       draft = {
-        text: proposalFor(project, price, cfg),
+        text: await writeProposal(env, cfg, project, price),
         amount: price.amount,
         days: price.days,
         type: price.type,

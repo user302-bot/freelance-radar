@@ -1,6 +1,6 @@
 import { alreadySent, draftSummary, loadDraft, parseEdit, projectOfMessage, saveDraft, sendBid, sendButton } from "./bids";
 import { hasSecret, readConfig, tgBase, type Config } from "./config";
-import { canSend, enrich, errorText, projectFor, proposalFor, rememberProject, searchNew, siteName, tokenName, urlOf } from "./source";
+import { canSend, enrich, errorText, projectFor, rememberProject, writeProposal, searchNew, siteName, tokenName, urlOf } from "./source";
 import { judge } from "./filter";
 import { draftMessage, plural, projectMessage } from "./format";
 import { advise } from "./pricing";
@@ -152,7 +152,7 @@ export async function handleUpdate(env: Env, update: TgUpdate, deps: Deps = real
     try {
       const project = await projectFor(env, cfg, projectId, deps.fetch);
       const price = advise(project);
-      const text = proposalFor(project, price, cfg);
+      const text = await writeProposal(env, cfg, project, price);
       const sendable = canSend(env, cfg);
       await tg.answerCallback(cq.id, "Готовлю черновик");
       const sent = await tg.sendPlain(chatId, draftMessage(price, text, sendable, siteName(cfg)), sendable ? sendButton(projectId) : undefined);

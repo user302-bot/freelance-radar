@@ -50,6 +50,8 @@ export interface Config {
   maxPerRun: number;
   signature: string;
   signatureLocal: string;
+  /** Workers AI model that writes proposals, or "" to use the templates. */
+  aiModel: string;
   apiBase: string;
   fhApiBase: string;
   minBudgetUah: number;
@@ -87,6 +89,7 @@ export function readConfig(env: Env): Config {
     maxPerRun: Math.max(1, Math.min(20, num(env.MAX_PER_RUN, 8))),
     signature: (env.SIGNATURE ?? "").trim() || "Dima",
     signatureLocal: (env.SIGNATURE_LOCAL ?? "").trim() || "Дмитро",
+    aiModel: aiModel(env.AI_MODEL),
     apiBase: (env.FREELANCER_API_BASE ?? "").trim().replace(/\/+$/, "") || "https://www.freelancer.com",
     fhApiBase: (env.FREELANCEHUNT_API_BASE ?? "").trim().replace(/\/+$/, "") || "https://api.freelancehunt.com",
     minBudgetUah: num(env.MIN_BUDGET_UAH, 500),
@@ -101,4 +104,12 @@ export function hasSecret(value: string | undefined): value is string {
 
 export function tgBase(env: Env): string {
   return (env.TELEGRAM_API_BASE ?? "").trim().replace(/\/+$/, "") || "https://api.telegram.org";
+}
+
+export const DEFAULT_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+
+function aiModel(v: string | undefined): string {
+  const m = (v ?? "").trim();
+  if (m.toLowerCase() === "off") return "";
+  return m || DEFAULT_AI_MODEL;
 }

@@ -10,6 +10,7 @@
   // Check Freelancer.com every 10 minutes (one request per search phrase).
   "triggers": { "crons": ["*/10 * * * *"] },
   "observability": { "enabled": true },
+  "ai": { "binding": "AI" },
   "vars": {
     "SEARCH_QUERIES": "website, landing page, react, web app, article, copywriting, translation, scraping, python, automation, bot, chatbot, excel, data",
     "EXCLUDE_WORDS": "wordpress, woocommerce, elementor, shopify, wix, squarespace, webflow, tilda, joomla, drupal, magento, вордпрес, тильда, тільда, opencart, опенкарт, 1с, 1c",

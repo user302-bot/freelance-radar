@@ -278,7 +278,10 @@ for (const area of Object.keys(LOCAL) as Area[]) {
 }
 
 /** Skills of work the bot does not do, even when their names share a word with ours. */
-const NOT_OURS = /продвиж|просуван|реклам|smm|маркетинг|логотип|видео|відео|фото|3d|анимац|анімац|монтаж|озвуч|seo-продвиж/u;
+const NOT_OURS = /продвиж|просуван|реклам|smm|маркетинг|логотип|видео|відео|фото|3d|анимац|анімац|монтаж|озвуч|seo-продвиж|video|audio|voice ?over|animation|logo|photo|illustrat|рілс|reels/u;
+
+/** Titles about video, audio, photos or logos: the bot skips them even when "AI" is in the title. */
+const OFF_TOPIC_TITLE = /(?<![\p{L}])(відео|видео|video|рілс|рилс|reels|ролик|монтаж|озвуч|логотип|logo|фото(?!граф)|photo(?!graph)|анімац|анимац|3d)/u;
 
 const ours = (job: string, res: RegExp[]) => !NOT_OURS.test(job) && res.some((re) => re.test(job));
 
@@ -313,6 +316,7 @@ function pickBest(areas: Area[], score: (a: Area) => number): Area {
  */
 export function matchArea(p: Project): Area | null {
   const t = projectText(p);
+  if (OFF_TOPIC_TITLE.test(t.title)) return null;
   const jobHits = (a: Area) => countJobs(t.jobs, AREAS[a].jobs);
   const titled = AREA_ORDER.filter((a) => hits(AREAS[a].title, t.title) > 0 && (t.jobs.length === 0 || jobHits(a) > 0));
   if (titled.length) return pickBest(titled, jobHits);

@@ -5,6 +5,7 @@ import { judge } from "../src/filter";
 import { fhSearch, toProject } from "../src/freelancehunt";
 import { advise } from "../src/pricing";
 import { draftLocalProposal } from "../src/proposal-local";
+import { writeProposal } from "../src/source";
 import { makeEnv, NOW, telegramCalls } from "./helpers";
 
 const iso = (t: number) => new Date(t * 1000).toISOString();
@@ -146,7 +147,7 @@ describe("Freelancehunt", () => {
   it("drafts the proposal in the project's language", () => {
     const uk = toProject(raw(), cfg)!;
     const textUk = draftLocalProposal(uk, advise(uk), "Дмитро");
-    expect(textUk).toContain("Вітаю!");
+    expect(textUk).toContain("Добрий день!");
     expect(textUk).toContain("грн");
     expect(textUk.trim().endsWith("Дмитро")).toBe(true);
     const ru = toProject(raw({}, { name: "Сделать лендинг для кофейни", description: "Нужен адаптивный лендинг" }), cfg)!;
@@ -183,7 +184,7 @@ describe("Freelancehunt", () => {
     await handleUpdate(env, press("d:777001"), deps(fn));
     const draft = telegramCalls(calls as any, "sendMessage")[0].body!;
     expect(String(draft.text)).toContain("На Freelancehunt отклик уйдёт");
-    expect(String(draft.text)).toContain("Вітаю!");
+    expect(String(draft.text)).toContain("Добрий день!");
     const posts = () => calls.filter((c) => c.method === "POST" && c.url.includes("api.freelancehunt.com"));
     expect(posts()).toHaveLength(0);
 
@@ -192,8 +193,37 @@ describe("Freelancehunt", () => {
     expect(posts()[0].url).toBe("https://api.freelancehunt.com/v2/projects/777001/bids");
     expect(posts()[0].body).toMatchObject({ budget: { currency: "UAH" }, safe_type: "employer" });
     expect(posts()[0].body?.days).toBeGreaterThan(0);
-    expect(String(posts()[0].body?.comment)).toContain("Вітаю!");
+    expect(String(posts()[0].body?.comment)).toContain("Добрий день!");
     expect(String(telegramCalls(calls as any, "sendMessage").at(-1)?.body?.text)).toContain("✅ Отклик отправлен на Freelancehunt");
+  });
+
+  it("skips video, even when AI is in the title", () => {
+    const p = toProject(
+      raw({}, { name: "Створення AI відео", skills: [{ id: 1, name: "AI Video Creation" }, { id: 2, name: "Audio & Video Editing" }] }),
+      cfg,
+    )!;
+    expect(judge(p, cfg).ok).toBe(false);
+  });
+
+  it("asks the AI model for the draft and keeps the template as a fallback", async () => {
+    const p = toProject(raw(), cfg)!;
+    const price = advise(p);
+    const inputs: any[] = [];
+    const good = `Добрий день! Лендінг для кав'ярні з формою замовлення зроблю за вашим макетом у Figma.\n\nЗа роботу візьму ${price.amount} грн, ${price.days} днів. Форма має надсилати замовлення на пошту чи в CRM?\n\nДмитро`;
+    const ai = (response: string) => ({ run: async (_m: string, input: any) => (inputs.push(input), { response }) });
+    const env = fhEnv({ AI: ai(good) });
+    expect(await writeProposal(env, readConfig(env), p, price)).toBe(good);
+    expect(JSON.stringify(inputs[0].messages)).toContain("Зробити лендінг для кав'ярні");
+
+    // A link, a list or a missing price means the template is used.
+    for (const bad of [`${good} https://t.me/x`, `1. Зроблю\n2. Здам\n${good}`, good.replace(String(price.amount), "1")]) {
+      const e2 = fhEnv({ AI: ai(bad) });
+      expect(await writeProposal(e2, readConfig(e2), p, price)).toContain("Пропоную так");
+    }
+    const off = fhEnv({ AI: ai(good), AI_MODEL: "off" });
+    expect(await writeProposal(off, readConfig(off), p, price)).toContain("Пропоную так");
+    const broken = fhEnv({ AI: { run: async () => { throw new Error("limit"); } } });
+    expect(await writeProposal(broken, readConfig(broken), p, price)).toContain("Пропоную так");
   });
 
   it("never suggests more than the client's budget", () => {

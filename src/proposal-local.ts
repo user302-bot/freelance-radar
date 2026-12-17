@@ -7,8 +7,7 @@ type Lang = "uk" | "ru";
 
 interface Texts {
   hello: string;
-  read: (title: string) => string;
-  how: string;
+  how: [string, string, string];
   price: (amount: string, days: number) => string;
   bye: string;
   intro: Record<string, string>;
@@ -34,11 +33,10 @@ function daysRu(n: number): string {
 }
 
 const UK: Texts = {
-  hello: "Вітаю!",
-  read: (t) => `Уважно прочитав ваш проєкт «${t}», це саме та робота, яку я роблю.`,
-  how: "Як я це зроблю:",
-  price: (a, d) => `Вартість ${a}, термін ${d} ${daysUk(d)}.`,
-  bye: "З повагою,",
+  hello: "Добрий день!",
+  how: ["Пропоную так: спершу", "потім", "і наостанок"],
+  price: (a, d) => `За роботу візьму ${a}, зроблю за ${d} ${daysUk(d)}.`,
+  bye: "",
   intro: {
     web: "Роблю швидкі й акуратні адаптивні сайти на {stack}: зручна мобільна версія, швидке завантаження і чистий код, який легко підтримувати.",
     writing: "Пишу зрозумілі тексти, які підходять вашій аудиторії, без води і завжди вчасно.",
@@ -76,10 +74,9 @@ const UK: Texts = {
 
 const RU: Texts = {
   hello: "Здравствуйте!",
-  read: (t) => `Внимательно прочитал ваш проект «${t}», это именно та работа, которую я делаю.`,
-  how: "Как я это сделаю:",
-  price: (a, d) => `Стоимость ${a}, срок ${d} ${daysRu(d)}.`,
-  bye: "С уважением,",
+  how: ["Предлагаю так: сначала", "потом", "и в конце"],
+  price: (a, d) => `За работу возьму ${a}, сделаю за ${d} ${daysRu(d)}.`,
+  bye: "",
   intro: {
     web: "Делаю быстрые и аккуратные адаптивные сайты на {stack}: удобная мобильная версия, быстрая загрузка и чистый код, который легко поддерживать.",
     writing: "Пишу понятные тексты под вашу аудиторию, без воды и всегда в срок.",
@@ -117,11 +114,6 @@ const RU: Texts = {
 
 const NOT_TECH = /design|дизайн|розробк|разработ|верстк|landing|лендинг|лендінг|парсинг|scraping|automation|автоматиз|наповнен|наполнен|копірайт|копирайт|переклад|перевод/i;
 
-function trimTitle(title: string): string {
-  const t = title.trim().replace(/\s+/g, " ");
-  return t.length > 80 ? `${t.slice(0, 77)}...` : t;
-}
-
 export function localLanguage(p: Project): Lang {
   return p.language === "ru" ? "ru" : "uk";
 }
@@ -135,19 +127,16 @@ export function draftLocalProposal(p: Project, price: PriceAdvice, signature: st
   const stack = skills.length ? skills.slice(0, 4).join(", ") : (t.defaultStack[area] ?? "");
   const intro = t.intro[area].replace("{stack}", stack);
   const amount = `${price.amount} ${price.currencyCode === "UAH" ? "грн" : price.currencyCode}`;
+  const [a, b, c] = t.plan[kind];
   const lines = [
     t.hello,
     "",
-    `${t.read(trimTitle(p.title))} ${intro}`,
+    intro,
     "",
-    t.how,
-    ...t.plan[kind].map((s, i) => `${i + 1}. ${s[0].toUpperCase()}${s.slice(1)}.`),
+    `${t.how[0]} ${a}, ${t.how[1]} ${b}, ${t.how[2]} ${c}.`,
     "",
-    t.price(amount, price.days),
+    `${t.price(amount, price.days)} ${t.question[kind]}`,
     "",
-    t.question[kind],
-    "",
-    t.bye,
     signature,
   ];
   return lines.join("\n");
