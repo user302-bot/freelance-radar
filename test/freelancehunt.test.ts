@@ -149,7 +149,8 @@ describe("Freelancehunt", () => {
     const textUk = draftLocalProposal(uk, advise(uk), "Дмитро");
     expect(textUk).toContain("Добрий день!");
     expect(textUk).toContain("грн");
-    expect(textUk.trim().endsWith("Дмитро")).toBe(true);
+    expect(textUk).not.toContain("\n");
+    expect(textUk).not.toContain("Дмитро");
     const ru = toProject(raw({}, { name: "Сделать лендинг для кофейни", description: "Нужен адаптивный лендинг" }), cfg)!;
     expect(draftLocalProposal(ru, advise(ru), "Дмитро")).toContain("Здравствуйте!");
   });
@@ -209,10 +210,10 @@ describe("Freelancehunt", () => {
     const p = toProject(raw(), cfg)!;
     const price = advise(p);
     const inputs: any[] = [];
-    const good = `Добрий день! Лендінг для кав'ярні з формою замовлення зроблю за вашим макетом у Figma.\n\nЗа роботу візьму ${price.amount} грн, ${price.days} днів. Форма має надсилати замовлення на пошту чи в CRM?\n\nДмитро`;
+    const good = `Добрий день! Лендінг для кав'ярні з формою замовлення зроблю за вашим макетом у Figma.\n\nЗа роботу візьму ${price.amount} грн, ${price.days} днів. Форма має надсилати замовлення на пошту чи в CRM?`;
     const ai = (response: string) => ({ run: async (_m: string, input: any) => (inputs.push(input), { response }) });
     const env = fhEnv({ AI: ai(good) });
-    expect(await writeProposal(env, readConfig(env), p, price)).toBe(good);
+    expect(await writeProposal(env, readConfig(env), p, price)).toBe(good.replace("\n\n", " "));
     expect(JSON.stringify(inputs[0].messages)).toContain("Зробити лендінг для кав'ярні");
 
     // A link, a list or a missing price means the template is used.

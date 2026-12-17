@@ -36,7 +36,7 @@ export function buildPrompt(p: Project, price: PriceAdvice, lang: "uk" | "ru" | 
     "You write short replies to freelance job posts for a freelancer named " + signature + ".",
     `Write ${LANG_NAME[lang]} only, the way a real person types a reply on a freelance site: plain, friendly, specific, no marketing tone.`,
     "Rules:",
-    "- 3 to 6 sentences in 2 or 3 short paragraphs. No lists, no headings, no emoji, no bold.",
+    "- One paragraph of 3 to 5 sentences, with no blank lines and no line breaks, like a message typed in a chat. Start with a short greeting on the same line. No lists, no headings, no emoji, no bold.",
     "- Open with something specific from the post (what the client needs), not with a generic greeting line like 'I read your project carefully'.",
     "- Say in one or two sentences how you would do this exact job, using details from the post.",
     `- State the price ${amount} and the time ${time} exactly as given, once.`,
@@ -44,7 +44,7 @@ export function buildPrompt(p: Project, price: PriceAdvice, lang: "uk" | "ru" | 
     "- Do not invent experience, past clients, years, reviews, a portfolio or links. Do not promise anything the post does not ask for.",
     "- No contact details, phone numbers, emails, messengers or links.",
     "- Avoid clichés: 'I am the perfect fit', 'exactly the kind of work I do', 'I will be happy to help', 'Уважно прочитав', 'це саме та робота', 'буду радий співпраці'.",
-    `- End with the name ${signature} on its own line.`,
+    "- No sign-off and no name at the end: the site already shows who wrote it.",
     "Return only the reply text.",
   ].join("\n");
   const user = [
@@ -88,7 +88,7 @@ export async function aiProposal(
       max_tokens: 600,
       temperature: 0.7,
     })) as { response?: unknown };
-    const text = typeof out?.response === "string" ? out.response.trim().replace(/\*\*/g, "") : "";
+    const text = typeof out?.response === "string" ? out.response.replace(/\*\*/g, "").replace(/\s*\n+\s*/g, " ").trim() : "";
     return acceptable(text, price) ? text : null;
   } catch {
     return null;
