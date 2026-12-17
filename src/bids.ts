@@ -2,7 +2,7 @@ import { readConfig } from "./config";
 import { FreelancehuntError, fhPlaceBid } from "./freelancehunt";
 import { FreelancerError, getSelfId, placeBid } from "./freelancer";
 import { advise } from "./pricing";
-import { canSend, fetchOne, proposalFor, siteName, tokenName, urlOf } from "./source";
+import { canSend, projectFor, proposalFor, siteName, tokenName, urlOf } from "./source";
 import type { Telegram } from "./telegram";
 import type { Draft, Env, State } from "./types";
 
@@ -113,7 +113,7 @@ export async function sendBid(
   await kv.put(sentKey(projectId), "sending", { expirationTtl: 120 });
 
   try {
-    const project = await fetchOne(env, cfg, projectId, deps.fetch);
+    const project = await projectFor(env, cfg, projectId, deps.fetch);
     if (project.frontend_project_status && project.frontend_project_status !== "open") {
       await kv.delete(sentKey(projectId));
       await tg.sendPlain(chatId, "Этот заказ уже закрыт, отклик не отправлен.");

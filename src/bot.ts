@@ -1,6 +1,6 @@
 import { alreadySent, draftSummary, loadDraft, parseEdit, projectOfMessage, saveDraft, sendBid, sendButton } from "./bids";
 import { hasSecret, readConfig, tgBase, type Config } from "./config";
-import { canSend, enrich, errorText, fetchOne, proposalFor, searchNew, siteName, tokenName, urlOf } from "./source";
+import { canSend, enrich, errorText, projectFor, proposalFor, rememberProject, searchNew, siteName, tokenName, urlOf } from "./source";
 import { judge } from "./filter";
 import { draftMessage, plural, projectMessage } from "./format";
 import { advise } from "./pricing";
@@ -88,6 +88,7 @@ export async function runCheck(env: Env, deps: Deps = realDeps, opts: { manual?:
       await enrich(env, cfg, p, deps.fetch);
       await sendProject(tg, state.chatId, p, p.owner_id !== undefined ? owners.get(p.owner_id) : undefined, cfg, now);
       state.seen.push(p.id);
+      await rememberProject(env.STATE, p);
       sent++;
     } catch (err) {
       error = errorText(err);
@@ -149,7 +150,7 @@ export async function handleUpdate(env: Env, update: TgUpdate, deps: Deps = real
     }
     const cfg = readConfig(env);
     try {
-      const project = await fetchOne(env, cfg, projectId, deps.fetch);
+      const project = await projectFor(env, cfg, projectId, deps.fetch);
       const price = advise(project);
       const text = proposalFor(project, price, cfg);
       const sendable = canSend(env, cfg);

@@ -100,10 +100,10 @@ describe("runCheck", () => {
 
   it("writes the state once per check", async () => {
     const env = await linked();
-    const before = env.STATE.puts;
+    const before = env.STATE.statePuts;
     const { fn } = fakeFetch({ projects: [project(), project({ id: 5 })] });
     await runCheck(env, deps(fn));
-    expect(env.STATE.puts - before).toBe(1);
+    expect(env.STATE.statePuts - before).toBe(1);
   });
 });
 

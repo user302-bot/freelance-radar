@@ -3,6 +3,7 @@ import type { Env, Project } from "../src/types";
 export class MemoryKV {
   data = new Map<string, string>();
   puts = 0;
+  statePuts = 0;
   async get(key: string, type?: string): Promise<unknown> {
     const v = this.data.get(key);
     if (v === undefined) return null;
@@ -10,6 +11,7 @@ export class MemoryKV {
   }
   async put(key: string, value: string, _opts?: unknown): Promise<void> {
     this.puts++;
+    if (key === "state") this.statePuts++;
     this.data.set(key, value);
   }
   async delete(key: string): Promise<void> {

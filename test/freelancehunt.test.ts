@@ -196,6 +196,34 @@ describe("Freelancehunt", () => {
     expect(String(telegramCalls(calls as any, "sendMessage").at(-1)?.body?.text)).toContain("✅ Отклик отправлен на Freelancehunt");
   });
 
+  it("never suggests more than the client's budget", () => {
+    for (const amount of [1000, 2500, 4300, 6100, 10000, 12345]) {
+      const p = toProject(raw({}, { budget: { amount, currency: "UAH" } }), cfg)!;
+      expect(advise(p).amount).toBeLessThanOrEqual(amount);
+    }
+  });
+
+  it("drafts with the same price and type of work as the message", async () => {
+    const env = await linked();
+    const listed = raw({}, {
+      name: "Доопрацювання BAS / BAF для автобізнесу, API",
+      description: "Потрібна автоматизація обліку та інтеграція API.",
+      skills: [{ id: 5, name: "Автоматизація управління підприємством" }],
+      budget: { amount: 10000, currency: "UAH" },
+    });
+    // The single-project answer can differ from the list (here: no skills).
+    const single = raw({}, { ...listed.attributes, skills: [] });
+    const { fn, calls } = fhFetch({ pages: [[listed]], single });
+    await runCheck(env, deps(fn));
+    const msg = String(telegramCalls(calls as any, "sendMessage")[0].body?.text);
+    const shown = /Ставьте ₴([\d,]+)/.exec(msg)?.[1].replace(/,/g, "");
+    await handleUpdate(env, { callback_query: { id: "cb", data: "d:777001", message: { message_id: 600, chat: { id: 42 } } } }, deps(fn));
+    const draft = String(telegramCalls(calls as any, "sendMessage").at(-1)?.body?.text);
+    expect(draft).toContain(`Сумма: ₴${shown},`);
+    expect(draft).not.toContain("адаптивні сайти");
+    expect(draft).toContain("скрипти");
+  });
+
   it("shows the site's reason when a bid is refused", async () => {
     const env = await linked();
     const { fn, calls } = fhFetch({ bidStatus: 422 });

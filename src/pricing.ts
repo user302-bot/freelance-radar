@@ -110,8 +110,13 @@ export function advise(p: Project): PriceAdvice {
     warnings.push(`бюджет мал для работы «${kind.label}», уточните объём до отклика`);
   }
 
-  const amountUsd = niceRound(target);
-  const amount = niceRound(amountUsd / rate);
+  let amountUsd = niceRound(target);
+  let amount = niceRound(amountUsd / rate);
+  const cap = p.budget?.maximum ?? 0;
+  if (cap > 0 && amount > cap) {
+    amount = cap;
+    amountUsd = Math.round(cap * rate);
+  }
   const scaleDays = clamp((amountUsd - range[0]) / Math.max(1, range[1] - range[0]), 0, 1);
   const days = Math.round(kind.days[0] + scaleDays * (kind.days[1] - kind.days[0]));
   return {

@@ -97,6 +97,35 @@ export async function enrich(env: Env, cfg: Config, p: Project, fetchFn: FetchFn
   }
 }
 
+const cacheKey = (id: number) => `proj:${id}`;
+const WEEK = 7 * 24 * 3600;
+
+/** Keep the project as it was sent, so the draft prices and words it the same way. */
+export async function rememberProject(kv: KVNamespace, p: Project): Promise<void> {
+  await kv.put(cacheKey(p.id), JSON.stringify(p), { expirationTtl: WEEK }).catch(() => undefined);
+}
+
+export async function rememberedProject(kv: KVNamespace, id: number): Promise<Project | null> {
+  return kv.get<Project>(cacheKey(id), "json").catch(() => null);
+}
+
+/**
+ * The project for a draft or a bid: fresh from the site for its status, but with
+ * the skills, budget and bids the message was built from, when we have them.
+ */
+export async function projectFor(env: Env, cfg: Config, id: number, fetchFn: FetchFn): Promise<Project> {
+  const kept = await rememberedProject(env.STATE, id);
+  let fresh: Project;
+  try {
+    fresh = await fetchOne(env, cfg, id, fetchFn);
+  } catch (err) {
+    if (kept) return kept;
+    throw err;
+  }
+  if (!kept) return fresh;
+  return { ...kept, frontend_project_status: fresh.frontend_project_status, safe_type: fresh.safe_type ?? kept.safe_type };
+}
+
 export async function fetchOne(env: Env, cfg: Config, id: number, fetchFn: FetchFn): Promise<Project> {
   if (cfg.source === "freelancehunt") {
     const p = await fhGetProject(env, cfg, id, fetchFn);
