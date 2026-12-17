@@ -1,10 +1,9 @@
 import { alreadySent, draftSummary, loadDraft, parseEdit, projectOfMessage, saveDraft, sendBid, sendButton } from "./bids";
 import { hasSecret, readConfig, tgBase, type Config } from "./config";
+import { canSend, enrich, errorText, fetchOne, proposalFor, searchNew, siteName, tokenName, urlOf } from "./source";
 import { judge } from "./filter";
 import { draftMessage, plural, projectMessage } from "./format";
-import { FreelancerError, getProject, projectUrl, searchActive } from "./freelancer";
 import { advise } from "./pricing";
-import { draftProposal } from "./proposal";
 import { escapeHtml as e, Telegram } from "./telegram";
 import type { Env, Owner, Project, State } from "./types";
 
@@ -40,26 +39,15 @@ export const COMMANDS = [
   { command: "help", description: "Что умеет бот" },
 ];
 
-const HELP = [
-  "Каждые 10 минут я проверяю новые заказы на Freelancer.com и присылаю подходящие сюда: сайты и веб-приложения, тексты, переводы, парсеры и автоматизацию, ботов и ИИ, таблицы и данные.",
+const helpText = (cfg: Config, env: Env) => [
+  `Каждые 10 минут я проверяю новые заказы на ${siteName(cfg)} и присылаю подходящие сюда: сайты и веб-приложения, тексты, переводы, парсеры и автоматизацию, ботов и ИИ, таблицы и данные.`,
   "",
-  "К каждому заказу пишу цену, которую можно поставить, и почему. Кнопка «Черновик отклика» пришлёт текст на английском. Если добавлен ключ FREELANCER_TOKEN, под черновиком будет кнопка «Отправить отклик»: только после её нажатия отклик уходит на Freelancer.com. Чтобы изменить текст, ответьте на черновик своим.",
+  `К каждому заказу пишу цену, которую можно поставить, и почему. Кнопка «Черновик отклика» пришлёт текст ${cfg.source === "freelancehunt" ? "на языке заказа" : "на английском"}. ${canSend(env, cfg) ? "Под черновиком будет" : `Если добавлен ключ ${tokenName(cfg)}, под черновиком будет`} кнопка «Отправить отклик»: только после её нажатия отклик уходит на ${siteName(cfg)}. Чтобы изменить текст, ответьте на черновик своим.`,
   "",
   "/check проверить сейчас",
   "/status как дела у бота",
   "/pause пауза, /resume снова присылать",
 ].join("\n");
-
-function errorText(err: unknown): string {
-  if (err instanceof FreelancerError) {
-    if (err.status === 401 || err.status === 403) {
-      return "Freelancer.com не пускает без ключа доступа. Добавьте секрет FREELANCER_TOKEN в настройках Worker (как в инструкции), и я продолжу.";
-    }
-    if (err.status === 429) return "Freelancer.com просит делать запросы реже. Попробую позже.";
-    return `Freelancer.com ответил ошибкой: ${err.message}`;
-  }
-  return `Ошибка: ${err instanceof Error ? err.message : String(err)}`;
-}
 
 export interface CheckResult {
   sent: number;
@@ -81,21 +69,10 @@ export async function runCheck(env: Env, deps: Deps = realDeps, opts: { manual?:
   const firstRun = !state.lastRunAt;
   const fromTime = firstRun ? now - FIRST_LOOKBACK : (state.lastRunAt as number) - OVERLAP;
 
-  const projects = new Map<number, Project>();
-  const owners = new Map<number, Owner>();
-  let error: string | undefined;
-  let okQueries = 0;
-  for (const q of cfg.queries) {
-    try {
-      const res = await searchActive(env, cfg, q, fromTime, deps.fetch);
-      okQueries++;
-      for (const p of res.projects) if (!projects.has(p.id)) projects.set(p.id, p);
-      for (const [id, o] of res.owners) owners.set(id, o);
-    } catch (err) {
-      error = errorText(err);
-      if (err instanceof FreelancerError && [401, 403, 429].includes(err.status)) break;
-    }
-  }
+  const found = await searchNew(env, cfg, fromTime, deps.fetch);
+  const { projects, owners } = found;
+  let error = found.error;
+  const okQueries = found.ok;
 
   const seen = new Set(state.seen);
   const picked = [...projects.values()]
@@ -108,6 +85,7 @@ export async function runCheck(env: Env, deps: Deps = realDeps, opts: { manual?:
   let sent = 0;
   for (const { p } of picked) {
     try {
+      await enrich(env, cfg, p, deps.fetch);
       await sendProject(tg, state.chatId, p, p.owner_id !== undefined ? owners.get(p.owner_id) : undefined, cfg, now);
       state.seen.push(p.id);
       sent++;
@@ -122,7 +100,7 @@ export async function runCheck(env: Env, deps: Deps = realDeps, opts: { manual?:
   if (finalError && finalError !== state.lastError) {
     await tg.send(state.chatId, `⚠️ ${e(finalError)}`).catch(() => undefined);
   } else if (!finalError && state.lastError) {
-    await tg.send(state.chatId, "✅ Снова получаю заказы с Freelancer.com.").catch(() => undefined);
+    await tg.send(state.chatId, `✅ Снова получаю заказы с ${siteName(cfg)}.`).catch(() => undefined);
   }
 
   state.lastError = finalError;
@@ -137,7 +115,7 @@ async function sendProject(tg: Telegram, chatId: number, p: Project, owner: Owne
   const price = advise(p);
   await tg.send(chatId, projectMessage(p, owner, price, now), [
     [
-      { text: "Открыть заказ", url: projectUrl(p, cfg) },
+      { text: "Открыть заказ", url: urlOf(p, cfg) },
       { text: "✍️ Черновик отклика", callback_data: `d:${p.id}` },
     ],
   ]);
@@ -171,13 +149,13 @@ export async function handleUpdate(env: Env, update: TgUpdate, deps: Deps = real
     }
     const cfg = readConfig(env);
     try {
-      const { project } = await getProject(env, cfg, projectId, deps.fetch);
+      const project = await fetchOne(env, cfg, projectId, deps.fetch);
       const price = advise(project);
-      const text = draftProposal(project, price, cfg.signature);
-      const canSend = hasSecret(env.FREELANCER_TOKEN);
+      const text = proposalFor(project, price, cfg);
+      const sendable = canSend(env, cfg);
       await tg.answerCallback(cq.id, "Готовлю черновик");
-      const sent = await tg.sendPlain(chatId, draftMessage(price, text, canSend), canSend ? sendButton(projectId) : undefined);
-      if (canSend) {
+      const sent = await tg.sendPlain(chatId, draftMessage(price, text, sendable, siteName(cfg)), sendable ? sendButton(projectId) : undefined);
+      if (sendable) {
         const draft = { text, amount: price.amount, days: price.days, type: price.type, sign: price.currencySign };
         await saveDraft(env.STATE, projectId, draft, sent?.message_id);
       }
@@ -202,7 +180,7 @@ export async function handleUpdate(env: Env, update: TgUpdate, deps: Deps = real
     state.chatId = chatId;
     state.paused = false;
     await saveState(env.STATE, state);
-    await tg.sendPlain(chatId, `${isNew ? "Готово, бот привязан к этому чату. " : ""}${HELP}`);
+    await tg.sendPlain(chatId, `${isNew ? "Готово, бот привязан к этому чату. " : ""}${helpText(readConfig(env), env)}`);
     if (isNew) await tg.setCommands(COMMANDS).catch(() => undefined);
     return;
   }
@@ -231,7 +209,7 @@ export async function handleUpdate(env: Env, update: TgUpdate, deps: Deps = real
     if (edit.days) draft.days = edit.days;
     const confirm = await tg.sendPlain(
       chatId,
-      `Черновик обновлён: ${draftSummary(draft)}, ${draft.text.length} симв. Отправить его на Freelancer.com?`,
+      `Черновик обновлён: ${draftSummary(draft)}, ${draft.text.length} симв. Отправить его на ${siteName(readConfig(env))}?`,
       sendButton(projectId),
     );
     await saveDraft(env.STATE, projectId, draft, confirm?.message_id);
@@ -250,7 +228,10 @@ export async function handleUpdate(env: Env, update: TgUpdate, deps: Deps = real
       await tg.sendPlain(chatId, "Снова присылаю заказы. Следующая проверка в течение 10 минут.");
       return;
     case "/status":
-      await tg.send(chatId, statusText(state, readConfig(env), deps.now(), hasSecret(env.FREELANCER_TOKEN)));
+      {
+      const cfg = readConfig(env);
+      await tg.send(chatId, statusText(state, cfg, deps.now(), canSend(env, cfg)));
+    }
       return;
     case "/check": {
       await tg.sendPlain(chatId, "Проверяю…");
@@ -260,7 +241,7 @@ export async function handleUpdate(env: Env, update: TgUpdate, deps: Deps = real
       return;
     }
     default:
-      await tg.sendPlain(chatId, HELP);
+      await tg.sendPlain(chatId, helpText(readConfig(env), env));
   }
 }
 
@@ -273,9 +254,14 @@ export function statusText(state: State, cfg: Config, now: number, canSend = fal
     `Всего прислал: ${sent} ${plural(sent, "заказ", "заказа", "заказов")}`,
     state.lastError ? `⚠️ ${e(state.lastError)}` : "Ошибок нет",
     "",
-    `Ищу: ${e(cfg.queries.join(", "))}`,
+    `Сайт: ${siteName(cfg)}`,
+    cfg.source === "freelancehunt"
+      ? "Ищу: сайты, тексты, переводы, парсеры и автоматизацию, ботов и ИИ, таблицы и данные"
+      : `Ищу: ${e(cfg.queries.join(", "))}`,
     `Пропускаю: ${e(cfg.exclude.join(", "))}`,
-    `Мин. бюджет: $${cfg.minBudgetUsd} (фикс), $${cfg.minHourlyUsd}/час`,
-    canSend ? "Отправка откликов кнопкой: включена" : "Отправка откликов кнопкой: выключена (нет FREELANCER_TOKEN)",
+    cfg.source === "freelancehunt"
+      ? `Мин. бюджет: ${cfg.minBudgetUah} грн`
+      : `Мин. бюджет: $${cfg.minBudgetUsd} (фикс), $${cfg.minHourlyUsd}/час`,
+    canSend ? "Отправка откликов кнопкой: включена" : `Отправка откликов кнопкой: выключена (нет ${tokenName(cfg)})`,
   ].join("\n");
 }

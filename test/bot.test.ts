@@ -196,7 +196,7 @@ describe("sending proposals", () => {
     expect(String(bids[0].body?.description)).toContain("My price is $350.");
     expect(bids[0].headers["freelancer-oauth-v1"]).toBe("tok");
     expect(telegramCalls(calls, "editMessageReplyMarkup")).toHaveLength(1);
-    expect(String(telegramCalls(calls, "sendMessage").at(-1)?.body?.text)).toContain("✅ Отклик отправлен: $350");
+    expect(String(telegramCalls(calls, "sendMessage").at(-1)?.body?.text)).toContain("✅ Отклик отправлен на Freelancer.com: $350");
     expect((await loadState(env.STATE as unknown as KVNamespace)).bidderId).toBe(555);
 
     await handleUpdate(env, press("s:1001", 501), deps(fn));

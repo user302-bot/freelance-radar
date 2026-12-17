@@ -1,7 +1,8 @@
-import { hasSecret, readConfig } from "./config";
-import { FreelancerError, getProject, getSelfId, placeBid, projectUrl } from "./freelancer";
+import { readConfig } from "./config";
+import { FreelancehuntError, fhPlaceBid } from "./freelancehunt";
+import { FreelancerError, getSelfId, placeBid } from "./freelancer";
 import { advise } from "./pricing";
-import { draftProposal } from "./proposal";
+import { canSend, fetchOne, proposalFor, siteName, tokenName, urlOf } from "./source";
 import type { Telegram } from "./telegram";
 import type { Draft, Env, State } from "./types";
 
@@ -9,6 +10,9 @@ const WEEK = 7 * 24 * 3600;
 /** Freelancer.com asks for a proposal of this length. */
 export const MIN_TEXT = 100;
 export const MAX_TEXT = 1500;
+/** Freelancehunt limits are not published; these only catch an empty or runaway text. */
+export const FH_MIN_TEXT = 30;
+export const FH_MAX_TEXT = 3000;
 
 const draftKey = (projectId: number) => `draft:${projectId}`;
 const messageKey = (messageId: number) => `msg:${messageId}`;
@@ -45,8 +49,8 @@ export function parseEdit(text: string): { text: string; amount?: number; days?:
   let days: number | undefined;
   while (lines.length) {
     const line = lines[0].trim();
-    const price = /^(цена|сумма|ставка|price)\s*:?\s*[$€£₹]?\s*(\d+(?:[.,]\d+)?)/i.exec(line);
-    const term = /^(срок|дней|days?)\s*:?\s*(\d+)/i.exec(line);
+    const price = /^(цена|ціна|сумма|сума|вартість|стоимость|ставка|price)\s*:?\s*[$€£₹₴]?\s*(\d+(?:[.,]\d+)?)/i.exec(line);
+    const term = /^(срок|термін|дней|днів|days?)\s*:?\s*(\d+)/i.exec(line);
     if (price) amount = Number(price[2].replace(",", "."));
     else if (term) days = Number(term[2]);
     else if (line !== "") break;
@@ -60,6 +64,13 @@ export function draftSummary(d: Draft): string {
 }
 
 function bidErrorText(err: unknown): string {
+  if (err instanceof FreelancehuntError) {
+    if (err.status === 401 || err.status === 403) {
+      return `Freelancehunt не принял отклик: ${err.message}. Если дело в ключе, сделайте новый на freelancehunt.com/my/api2 и замените секрет FREELANCEHUNT_TOKEN.`;
+    }
+    if (err.status === 429) return "Freelancehunt просит подождать. Попробуйте через пару минут.";
+    return `Freelancehunt не принял отклик: ${err.message}`;
+  }
   if (err instanceof FreelancerError) {
     if (err.status === 401 || err.status === 403) {
       return "Freelancer.com не принял ключ: возможно, он истёк или у него нет права на ставки. Сделайте новый ключ с этим правом и замените секрет FREELANCER_TOKEN.";
@@ -86,8 +97,10 @@ export async function sendBid(
   messageId?: number,
 ): Promise<{ sent: boolean; stateChanged: boolean }> {
   const result = { sent: false, stateChanged: false };
-  if (!hasSecret(env.FREELANCER_TOKEN)) {
-    await tg.sendPlain(chatId, "Чтобы отправлять отклики кнопкой, добавьте секрет FREELANCER_TOKEN в настройках Worker (как в инструкции).");
+  const cfg = readConfig(env);
+  const local = cfg.source === "freelancehunt";
+  if (!canSend(env, cfg)) {
+    await tg.sendPlain(chatId, `Чтобы отправлять отклики кнопкой, добавьте секрет ${tokenName(cfg)} в настройках Worker (как в инструкции).`);
     return result;
   }
   const kv = env.STATE;
@@ -99,9 +112,8 @@ export async function sendBid(
   if (messageId) await tg.removeButtons(chatId, messageId).catch(() => undefined);
   await kv.put(sentKey(projectId), "sending", { expirationTtl: 120 });
 
-  const cfg = readConfig(env);
   try {
-    const { project } = await getProject(env, cfg, projectId, deps.fetch);
+    const project = await fetchOne(env, cfg, projectId, deps.fetch);
     if (project.frontend_project_status && project.frontend_project_status !== "open") {
       await kv.delete(sentKey(projectId));
       await tg.sendPlain(chatId, "Этот заказ уже закрыт, отклик не отправлен.");
@@ -111,34 +123,51 @@ export async function sendBid(
     if (!draft) {
       const price = advise(project);
       draft = {
-        text: draftProposal(project, price, cfg.signature),
+        text: proposalFor(project, price, cfg),
         amount: price.amount,
         days: price.days,
         type: price.type,
         sign: price.currencySign,
       };
     }
-    if (draft.text.length < MIN_TEXT || draft.text.length > MAX_TEXT) {
+    const [minText, maxText] = local ? [FH_MIN_TEXT, FH_MAX_TEXT] : [MIN_TEXT, MAX_TEXT];
+    if (draft.text.length < minText || draft.text.length > maxText) {
       await kv.delete(sentKey(projectId));
       await tg.sendPlain(
         chatId,
-        `Текст отклика должен быть от ${MIN_TEXT} до ${MAX_TEXT} символов, сейчас ${draft.text.length}. Ответьте на черновик другим текстом.`,
+        `Текст отклика должен быть от ${minText} до ${maxText} символов, сейчас ${draft.text.length}. Ответьте на черновик другим текстом.`,
         sendButton(projectId),
       );
       return result;
     }
-    if (!state.bidderId) {
-      state.bidderId = await getSelfId(env, cfg, deps.fetch);
-      result.stateChanged = true;
+    if (local) {
+      await fhPlaceBid(
+        env,
+        cfg,
+        {
+          projectId,
+          amount: draft.amount,
+          currency: project.currency?.code ?? "UAH",
+          days: Math.max(1, draft.days),
+          comment: draft.text,
+          safeType: project.safe_type ?? null,
+        },
+        deps.fetch,
+      );
+    } else {
+      if (!state.bidderId) {
+        state.bidderId = await getSelfId(env, cfg, deps.fetch);
+        result.stateChanged = true;
+      }
+      await placeBid(
+        env,
+        cfg,
+        { projectId, bidderId: state.bidderId, amount: draft.amount, period: Math.max(1, draft.days), description: draft.text },
+        deps.fetch,
+      );
     }
-    await placeBid(
-      env,
-      cfg,
-      { projectId, bidderId: state.bidderId, amount: draft.amount, period: Math.max(1, draft.days), description: draft.text },
-      deps.fetch,
-    );
     await kv.put(sentKey(projectId), JSON.stringify({ at: deps.now() }), { expirationTtl: 60 * 24 * 3600 });
-    await tg.sendPlain(chatId, `✅ Отклик отправлен: ${draftSummary(draft)}\n${projectUrl(project, cfg)}`);
+    await tg.sendPlain(chatId, `✅ Отклик отправлен на ${siteName(cfg)}: ${draftSummary(draft)}\n${urlOf(project, cfg)}`);
     result.sent = true;
   } catch (err) {
     await kv.delete(sentKey(projectId)).catch(() => undefined);

@@ -12,10 +12,13 @@ const RED_FLAGS: RegExp[] = [
   /\bpay (a |the )?(registration|deposit|fee) to\b/,
   /\bcontact me (on|via|at) (telegram|whatsapp|skype|email)\b/,
   /\b(telegram|whatsapp)\s*[:@+]/,
+  /(?<![\p{L}])(безкоштовно|бесплатно|без оплати|без оплаты)(?![\p{L}])/u,
+  /(пишіть|пишите|напишіть|напишите) (в|у) (телеграм|telegram|вайбер|viber|вотсап|whatsapp)/u,
 ];
 
 /** Titles of low-paid routine work or of mass hiring rather than one project. */
 const TITLE_FLAGS: RegExp[] = [
+  /(?<![\p{L}])(вакансія|вакансия|набір|набор|в команду|у команду|постійна робота|постоянная работа)(?![\p{L}])/u,
   /\bdata entry\b/,
   /\bentry[- ]level\b/,
   /\bwork from home\b/,
@@ -24,10 +27,11 @@ const TITLE_FLAGS: RegExp[] = [
 ];
 
 /** Schoolwork done for someone else to hand in as their own. */
-const ACADEMIC = /\b(essays?|assignments?|homework|thesis|dissertations?|coursework|term papers?)\b/;
+const ACADEMIC = /\b(essays?|assignments?|homework|thesis|dissertations?|coursework|term papers?)\b|(?<![\p{L}])(курсов|диплом|реферат|контрольн|лабораторн|есе|эссе|дисертац|диссертац|магістерськ|магистерск)/u;
 
 /** Signs that the post offers something (a service, a product) instead of hiring. */
 const OFFER_TITLE: RegExp[] = [
+  /^(продам|продаю|продається|продается|куплю|шукаю роботу|ищу работу|резюме)(?![\p{L}])/u,
   /^(sell|selling|for sale|buy)\b/,
   /\b(available for (hire|work)|hire me|open to work|looking for (a )?(job|work|projects?))\b/,
 ];
@@ -51,7 +55,10 @@ export function rateOf(p: Project): number {
 /** Decide whether a project should be sent to Telegram. */
 export function judge(p: Project, cfg: Config): Verdict {
   if (p.frontend_project_status && p.frontend_project_status !== "open") return { ok: false, reason: "not open" };
-  if (p.language && p.language !== "en") return { ok: false, reason: `language ${p.language}` };
+  const local = p.source === "freelancehunt";
+  if (!local && p.language && p.language !== "en") return { ok: false, reason: `language ${p.language}` };
+  if (p.only_for_plus) return { ok: false, reason: "only for Plus profiles" };
+  if (p.remote_job) return { ok: false, reason: "job vacancy" };
 
   const t = projectText(p);
   const all = `${t.title} ${t.body} ${t.jobs.join(" ")}`;
@@ -73,6 +80,9 @@ export function judge(p: Project, cfg: Config): Verdict {
   const top = usd(p.budget?.maximum ?? p.budget?.minimum, rate);
   if (p.type === "hourly") {
     if (top > 0 && top < cfg.minHourlyUsd) return { ok: false, reason: `hourly budget $${top.toFixed(0)}` };
+  } else if (local) {
+    const uah = top * cfg.uahPerUsd;
+    if (top > 0 && uah < cfg.minBudgetUah) return { ok: false, reason: `budget ₴${uah.toFixed(0)}` };
   } else if (top > 0 && top < cfg.minBudgetUsd) {
     return { ok: false, reason: `budget $${top.toFixed(0)}` };
   }

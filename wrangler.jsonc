@@ -12,11 +12,14 @@
   "observability": { "enabled": true },
   "vars": {
     "SEARCH_QUERIES": "website, landing page, react, web app, article, copywriting, translation, scraping, python, automation, bot, chatbot, excel, data",
-    "EXCLUDE_WORDS": "wordpress, woocommerce, elementor, shopify, wix, squarespace, webflow, tilda, joomla, drupal, magento",
+    "EXCLUDE_WORDS": "wordpress, woocommerce, elementor, shopify, wix, squarespace, webflow, tilda, joomla, drupal, magento, вордпрес, тильда, тільда, opencart, опенкарт, 1с, 1c",
     "MIN_BUDGET_USD": "30",
     "MIN_HOURLY_USD": "10",
     "MAX_BIDS": "80",
     "MAX_PER_RUN": "8",
-    "SIGNATURE": "Dima"
+    "SIGNATURE": "Dima",
+    "SIGNATURE_LOCAL": "Дмитро",
+    "MIN_BUDGET_UAH": "500",
+    "UAH_PER_USD": "42"
   }
 }

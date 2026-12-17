@@ -18,6 +18,13 @@ export const DEFAULT_QUERIES = [
 ];
 
 export const DEFAULT_EXCLUDE = [
+  "вордпрес",
+  "тильда",
+  "тільда",
+  "opencart",
+  "опенкарт",
+  "1с",
+  "1c",
   "wordpress",
   "woocommerce",
   "elementor",
@@ -31,7 +38,10 @@ export const DEFAULT_EXCLUDE = [
   "magento",
 ];
 
+export type SourceName = "freelancer" | "freelancehunt";
+
 export interface Config {
+  source: SourceName;
   queries: string[];
   exclude: string[];
   minBudgetUsd: number;
@@ -39,7 +49,11 @@ export interface Config {
   maxBids: number;
   maxPerRun: number;
   signature: string;
+  signatureLocal: string;
   apiBase: string;
+  fhApiBase: string;
+  minBudgetUah: number;
+  uahPerUsd: number;
 }
 
 function list(value: string | undefined, fallback: string[]): string[] {
@@ -56,8 +70,15 @@ function num(value: string | undefined, fallback: number): number {
   return Number.isFinite(n) && n >= 0 ? n : fallback;
 }
 
+function pickSource(env: Env): SourceName {
+  const s = (env.SOURCE ?? "").trim().toLowerCase();
+  if (s === "freelancer" || s === "freelancehunt") return s;
+  return hasSecret(env.FREELANCEHUNT_TOKEN) ? "freelancehunt" : "freelancer";
+}
+
 export function readConfig(env: Env): Config {
   return {
+    source: pickSource(env),
     queries: list(env.SEARCH_QUERIES, DEFAULT_QUERIES),
     exclude: list(env.EXCLUDE_WORDS, DEFAULT_EXCLUDE),
     minBudgetUsd: num(env.MIN_BUDGET_USD, 30),
@@ -65,7 +86,11 @@ export function readConfig(env: Env): Config {
     maxBids: num(env.MAX_BIDS, 80),
     maxPerRun: Math.max(1, Math.min(20, num(env.MAX_PER_RUN, 8))),
     signature: (env.SIGNATURE ?? "").trim() || "Dima",
+    signatureLocal: (env.SIGNATURE_LOCAL ?? "").trim() || "Дмитро",
     apiBase: (env.FREELANCER_API_BASE ?? "").trim().replace(/\/+$/, "") || "https://www.freelancer.com",
+    fhApiBase: (env.FREELANCEHUNT_API_BASE ?? "").trim().replace(/\/+$/, "") || "https://api.freelancehunt.com",
+    minBudgetUah: num(env.MIN_BUDGET_UAH, 500),
+    uahPerUsd: Math.max(1, num(env.UAH_PER_USD, 42)),
   };
 }
 

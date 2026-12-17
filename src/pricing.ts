@@ -41,6 +41,9 @@ export function fixedFee(amountUsd: number): number {
   return Math.max(amountUsd * 0.1, 5);
 }
 
+/** Freelancehunt prices compared with Freelancer.com ones for the same work. */
+export const LOCAL_MARKET = 0.45;
+
 const BELOW_AVERAGE = 0.9; // a little under the average bid while the profile has no reviews
 
 export function advise(p: Project): PriceAdvice {
@@ -54,12 +57,15 @@ export function advise(p: Project): PriceAdvice {
   const bids = p.bid_stats?.bid_count ?? 0;
   const why: string[] = [];
   const warnings: string[] = [];
-  const fmt = (v: number) => `$${Math.round(v)}`;
+  const fmt = (v: number) => `${sign}${Math.round(v / rate)}`;
+  // Freelancehunt clients pay less than Freelancer.com ones: the usual range is scaled down.
+  const local = p.source === "freelancehunt";
+  const range: [number, number] = local ? [kind.usd[0] * LOCAL_MARKET, kind.usd[1] * LOCAL_MARKET] : kind.usd;
 
   if (p.type === "hourly") {
     let target = avgUsd > 0 ? avgUsd * BELOW_AVERAGE : 20;
     if (avgUsd > 0) why.push(`средняя ставка ${fmt(avgUsd)}/час у ${bids} фрилансеров, беру чуть ниже, пока нет отзывов`);
-    else why.push("ставок ещё нет, беру обычные $20/час для начала");
+    else why.push(`ставок ещё нет, беру обычные ${fmt(20)}/час для начала`);
     if (minUsd > 0 || maxUsd > 0) {
       target = clamp(target, minUsd || 0, maxUsd || Infinity);
       why.push(`в пределах ставки клиента ${fmt(minUsd)}–${maxUsd ? fmt(maxUsd) : "…"}/час`);
@@ -80,7 +86,7 @@ export function advise(p: Project): PriceAdvice {
     };
   }
 
-  const ownMid = (kind.usd[0] + kind.usd[1]) / 2;
+  const ownMid = (range[0] + range[1]) / 2;
   let target: number;
   if (avgUsd > 0 && bids >= 3) {
     // Lean on the market, but not far from what this kind of work is worth.
@@ -88,23 +94,25 @@ export function advise(p: Project): PriceAdvice {
     why.push(`средняя ставка ${fmt(avgUsd)} у ${bids} фрилансеров, ставлю немного ниже, пока нет отзывов`);
   } else {
     target = ownMid;
-    why.push(`для работы «${kind.label}» обычно ${fmt(kind.usd[0])}–${fmt(kind.usd[1])}`);
+    why.push(`для работы «${kind.label}» обычно ${fmt(range[0])}–${fmt(range[1])}`);
   }
   if (minUsd > 0 || maxUsd > 0) {
-    const lo = minUsd || 0;
+    // Freelancehunt shows one amount: the client's budget, which is a ceiling, not a floor.
+    const lo = local ? 0 : minUsd || 0;
     const hi = maxUsd || Infinity;
     const clamped = clamp(target, lo, hi);
-    if (clamped !== target) why.push(`подогнал под бюджет клиента ${fmt(lo)}–${hi === Infinity ? "…" : fmt(hi)}`);
-    else why.push(`внутри бюджета клиента ${fmt(lo)}–${hi === Infinity ? "…" : fmt(hi)}`);
+    const budget = local ? fmt(hi) : `${fmt(lo)}–${hi === Infinity ? "…" : fmt(hi)}`;
+    if (clamped !== target) why.push(`подогнал под бюджет клиента ${budget}`);
+    else why.push(`внутри бюджета клиента ${budget}`);
     target = clamped;
   }
-  if (maxUsd > 0 && maxUsd < kind.usd[0]) {
+  if (maxUsd > 0 && maxUsd < range[0]) {
     warnings.push(`бюджет мал для работы «${kind.label}», уточните объём до отклика`);
   }
 
   const amountUsd = niceRound(target);
   const amount = niceRound(amountUsd / rate);
-  const scaleDays = clamp((amountUsd - kind.usd[0]) / Math.max(1, kind.usd[1] - kind.usd[0]), 0, 1);
+  const scaleDays = clamp((amountUsd - range[0]) / Math.max(1, range[1] - range[0]), 0, 1);
   const days = Math.round(kind.days[0] + scaleDays * (kind.days[1] - kind.days[0]));
   return {
     kind,
@@ -112,7 +120,7 @@ export function advise(p: Project): PriceAdvice {
     amount,
     amountUsd,
     days,
-    payoutUsd: Math.max(0, Math.round(amountUsd - fixedFee(amountUsd))),
+    payoutUsd: local ? undefined : Math.max(0, Math.round(amountUsd - fixedFee(amountUsd))),
     why,
     warnings,
     currencyCode: code,

@@ -3,6 +3,16 @@ export interface Env {
   STATE: KVNamespace;
   /** Secret: token from @BotFather. */
   TELEGRAM_BOT_TOKEN?: string;
+  /** Secret: Freelancehunt API token. When set, the bot looks for projects on Freelancehunt. */
+  FREELANCEHUNT_TOKEN?: string;
+  /** "freelancehunt" or "freelancer"; by default Freelancehunt when its token is set. */
+  SOURCE?: string;
+  /** Skip Freelancehunt projects whose budget is below this many hryvnias. */
+  MIN_BUDGET_UAH?: string;
+  /** Hryvnias in one US dollar, used to compare budgets. */
+  UAH_PER_USD?: string;
+  /** Name used to sign proposals written in Ukrainian or Russian. */
+  SIGNATURE_LOCAL?: string;
   /** Secret, optional: Freelancer.com access token. Needed to send proposals with the button. */
   FREELANCER_TOKEN?: string;
   /** Comma separated search phrases. */
@@ -21,6 +31,8 @@ export interface Env {
   SIGNATURE?: string;
   /** Telegram Bot API address; only changed for local tests. */
   TELEGRAM_API_BASE?: string;
+  /** Freelancehunt API address; only changed for tests. */
+  FREELANCEHUNT_API_BASE?: string;
   /** Freelancer.com address, changeable for the sandbox. */
   FREELANCER_API_BASE?: string;
 }
@@ -50,6 +62,16 @@ export interface Project {
   frontend_project_status?: string;
   upgrades?: Record<string, boolean | null | undefined>;
   hourly_project_info?: { commitment?: { hours?: number; interval?: string } | null } | null;
+  /** Where the project was found. Freelancer.com when not set. */
+  source?: "freelancer" | "freelancehunt";
+  /** Link to the project page, when the site gives one. */
+  url?: string;
+  /** Freelancehunt: open only to freelancers with a paid Plus profile. */
+  only_for_plus?: boolean;
+  /** Freelancehunt: a job vacancy, not a project. */
+  remote_job?: boolean;
+  /** Freelancehunt: how the client wants to pay (null means directly). */
+  safe_type?: string | null;
 }
 
 export interface Owner {

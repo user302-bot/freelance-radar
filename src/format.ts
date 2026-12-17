@@ -37,7 +37,8 @@ export function budgetLine(p: Project): string {
   const max = p.budget?.maximum ?? 0;
   const per = p.type === "hourly" ? "/час" : "";
   let range = "не указан";
-  if (min && max) range = `${money(sign, min)}–${money(sign, max)}${per}`;
+  if (min && max && min === max) range = `${money(sign, max)}${per}`;
+  else if (min && max) range = `${money(sign, min)}–${money(sign, max)}${per}`;
   else if (min) range = `от ${money(sign, min)}${per}`;
   else if (max) range = `до ${money(sign, max)}${per}`;
   const kind = p.type === "hourly" ? "почасовой" : "фикс. цена";
@@ -51,7 +52,8 @@ export function priceLine(price: PriceAdvice): string {
   if (price.type === "hourly") {
     return `💵 <b>Ставьте ${e(amount)}/час</b>${usdNote}, работы примерно на ${price.hours?.[0]}–${price.hours?.[1]} ч`;
   }
-  return `💵 <b>Ставьте ${e(amount)}</b>${usdNote} за ${price.days} дн. На руки ≈ $${price.payoutUsd} после комиссии сайта`;
+  const payout = price.payoutUsd === undefined ? "" : `. На руки ≈ $${price.payoutUsd} после комиссии сайта`;
+  return `💵 <b>Ставьте ${e(amount)}</b>${usdNote} за ${price.days} дн${payout}`;
 }
 
 /** The Telegram message for one found project (HTML). */
@@ -93,13 +95,13 @@ export function projectMessage(p: Project, owner: Owner | undefined, price: Pric
 }
 
 /** The draft as a separate plain message, easy to copy. */
-export function draftMessage(price: PriceAdvice, proposal: string, canSend = false): string {
+export function draftMessage(price: PriceAdvice, proposal: string, canSend = false, site = "Freelancer.com"): string {
   const head =
     price.type === "hourly"
       ? `Ставка: ${price.currencySign}${price.amount}/час`
       : `Сумма: ${price.currencySign}${price.amount}, срок: ${price.days} дн.`;
   const how = canSend
-    ? "Черновик отклика. Чтобы изменить текст, ответьте на это сообщение своим текстом; первой строкой можно написать «Цена: 300» и «Срок: 5». На Freelancer.com отклик уйдёт, только когда нажмёте «Отправить отклик»."
+    ? `Черновик отклика. Чтобы изменить текст, ответьте на это сообщение своим текстом; первой строкой можно написать «Цена: 300» и «Срок: 5». На ${site} отклик уйдёт, только когда нажмёте «Отправить отклик».`
     : "Черновик отклика (поправьте и отправьте сами на сайте):";
   return `${head}\n${how}\n\n${proposal}`;
 }

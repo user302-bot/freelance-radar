@@ -240,6 +240,48 @@ export const AREAS: Record<Area, AreaRules> = {
   },
 };
 
+/** A word that starts with this stem; \b does not work with Cyrillic letters. */
+const cy = (stem: string) => new RegExp(`(?<![\\p{L}\\p{N}])${stem}`, "u");
+
+/** Ukrainian and Russian words and skill names, as used on Freelancehunt. */
+const LOCAL: Record<Area, { title: RegExp[]; jobs: RegExp[] }> = {
+  web: {
+    title: [cy("сайт"), cy("лендин"), cy("лендін"), cy("веб-"), cy("інтернет-магазин"), cy("интернет-магазин"), cy("верстк"), cy("фронтенд"), cy("бекенд"), cy("бэкенд")],
+    jobs: [cy("веб"), /сайт/u, cy("верст"), cy("інтернет-магазин"), cy("интернет-магазин"), /^php/, /laravel/, /html/, /javascript/, /typescript/, /react/, /vue/, /node/, cy("фронтенд"), cy("бекенд"), cy("бэкенд")],
+  },
+  writing: {
+    title: [cy("стат(ь|т|ей|ья)"), cy("текст"), cy("копирайт"), cy("копірайт"), cy("рерайт"), cy("контент"), cy("описан"), cy("опис(и|ів|у)? товар")],
+    jobs: [cy("копирайт"), cy("копірайт"), cy("рерайт"), /стат(ь|т|ей|ья)/u, /текст/u, /контент/u, cy("редакт"), cy("корект"), cy("коррект"), cy("наполнен"), cy("наповнен"), cy("написан")],
+  },
+  translation: {
+    title: [cy("перевод"), cy("переклад"), cy("перевест"), cy("перекласти"), cy("локализ"), cy("локаліз")],
+    jobs: [/перевод/u, /переклад/u],
+  },
+  script: {
+    title: [cy("парс"), cy("скрипт"), cy("автоматиз"), cy("сбор данн"), cy("збір дан"), cy("выгрузк"), cy("вивантаж")],
+    jobs: [/парс/u, /скрипт/u, /автоматиз/u, /сбор и обработ/u, /збір (та|і) оброб/u],
+  },
+  bot: {
+    title: [cy("бот"), cy("чат-бот"), cy("чатбот"), cy("ии(?![\\p{L}])"), cy("ші(?![\\p{L}])"), cy("нейросет"), cy("нейромереж"), cy("штучн"), cy("искусствен")],
+    jobs: [cy("бот"), /чат-бот/u, cy("штучн"), cy("искусствен"), /нейро/u, /(^|[^a-z])ai([^a-z]|$)/, /(^|[^\p{L}])(ии|ші)([^\p{L}]|$)/u],
+  },
+  data: {
+    title: [cy("таблиц"), cy("ексел"), cy("эксел"), cy("обработк(а|у|и)? данн"), cy("обробк(а|у|и)? дан"), cy("аналіз дан"), cy("анализ данн")],
+    jobs: [/эксел|ексел/u, /таблиц/u, /обработка данных|обробка даних/u, cy("аналитик"), cy("аналітик")],
+  },
+};
+
+for (const area of Object.keys(LOCAL) as Area[]) {
+  AREAS[area].title.push(...LOCAL[area].title);
+  AREAS[area].jobs.push(...LOCAL[area].jobs);
+  AREAS[area].core.push(...LOCAL[area].jobs);
+}
+
+/** Skills of work the bot does not do, even when their names share a word with ours. */
+const NOT_OURS = /продвиж|просуван|реклам|smm|маркетинг|логотип|видео|відео|фото|3d|анимац|анімац|монтаж|озвуч|seo-продвиж/u;
+
+const ours = (job: string, res: RegExp[]) => !NOT_OURS.test(job) && res.some((re) => re.test(job));
+
 /** When two areas fit equally well, the earlier one wins. */
 const AREA_ORDER: Area[] = ["bot", "script", "data", "translation", "writing", "web"];
 
@@ -256,7 +298,7 @@ function hits(res: RegExp[], text: string): number {
 }
 
 function countJobs(jobs: string[], res: RegExp[]): number {
-  return jobs.filter((j) => res.some((re) => re.test(j))).length;
+  return jobs.filter((j) => ours(j, res)).length;
 }
 
 function pickBest(areas: Area[], score: (a: Area) => number): Area {
@@ -276,7 +318,7 @@ export function matchArea(p: Project): Area | null {
   if (titled.length) return pickBest(titled, jobHits);
 
   if (!t.jobs.length) return null;
-  const relevant = t.jobs.filter((j) => AREA_ORDER.some((a) => AREAS[a].jobs.some((re) => re.test(j)))).length;
+  const relevant = t.jobs.filter((j) => AREA_ORDER.some((a) => ours(j, AREAS[a].jobs))).length;
   if (relevant / t.jobs.length < 0.5) return null;
   const withCore = AREA_ORDER.filter((a) => countJobs(t.jobs, AREAS[a].core) > 0);
   return withCore.length ? pickBest(withCore, jobHits) : null;
@@ -291,7 +333,7 @@ export function areaScore(p: Project, area: Area): number {
 /** The project's skills that belong to the area, as named on Freelancer.com. */
 export function matchedSkills(p: Project, area: Area | null = matchArea(p)): string[] {
   if (!area) return [];
-  return (p.jobs ?? []).map((j) => j.name).filter((n) => AREAS[area].jobs.some((re) => re.test(n.toLowerCase())));
+  return (p.jobs ?? []).map((j) => j.name).filter((n) => ours(n.toLowerCase(), AREAS[area].jobs));
 }
 
 /** Guess what kind of job this is, to price it. */
