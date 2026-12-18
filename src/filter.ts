@@ -23,7 +23,8 @@ const TITLE_FLAGS: RegExp[] = [
   /\bentry[- ]level\b/,
   /\bwork from home\b/,
   /\b(join our team|we are hiring|now hiring|hiring now)\b/,
-  /\b[a-z]+ers (needed|wanted)\b/,
+  /\b[a-z]+(ers|ors|ists|ants|ians) (needed|wanted)\b/,
+  /\b(multiple|various|all) languages\b/,
 ];
 
 /** Schoolwork done for someone else to hand in as their own. */

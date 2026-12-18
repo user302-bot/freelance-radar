@@ -94,7 +94,7 @@ Telegram-бот, который каждые 10 минут смотрит нов
 
 ```
 npm install
-npm test          # 60 тестов
+npm test          # 61 тест
 npm run typecheck
 npx wrangler dev --test-scheduled   # локальный запуск
 ```

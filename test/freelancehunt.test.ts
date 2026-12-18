@@ -5,7 +5,7 @@ import { judge } from "../src/filter";
 import { fhSearch, toProject } from "../src/freelancehunt";
 import { advise } from "../src/pricing";
 import { draftLocalProposal } from "../src/proposal-local";
-import { writeProposal } from "../src/source";
+import { proposalFor, writeProposal } from "../src/source";
 import { makeEnv, NOW, telegramCalls } from "./helpers";
 
 const iso = (t: number) => new Date(t * 1000).toISOString();
@@ -196,6 +196,18 @@ describe("Freelancehunt", () => {
     expect(posts()[0].body?.days).toBeGreaterThan(0);
     expect(String(posts()[0].body?.comment)).toContain("Добрий день!");
     expect(String(telegramCalls(calls as any, "sendMessage").at(-1)?.body?.text)).toContain("✅ Отклик отправлен на Freelancehunt");
+  });
+
+  it("skips mass hiring posts and answers English posts in English", () => {
+    const en = (name: string) =>
+      toProject(raw({}, { name, description: "We need an English book translated into Ukrainian.", skills: [{ id: 1, name: "Text Translation" }], budget: { amount: 1500, currency: "UAH" } }), cfg)!;
+    expect(judge(en("International Freelance Book Translators Wanted – Multiple Languages"), cfg).ok).toBe(false);
+    const ok = en("English to Ukrainian Book Translation");
+    expect(ok.language).toBe("en");
+    expect(judge(ok, cfg).ok).toBe(true);
+    const text = proposalFor(ok, advise(ok), cfg);
+    expect(text).toContain("Hi,");
+    expect(text).not.toContain("Freelancer portfolio");
   });
 
   it("skips video, even when AI is in the title", () => {

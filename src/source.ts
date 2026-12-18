@@ -31,13 +31,18 @@ export function urlOf(p: Project, cfg: Config): string {
 /** A proposal written by the AI model, or the template when the model is off or fails. */
 export async function writeProposal(env: Env, cfg: Config, p: Project, price: PriceAdvice): Promise<string> {
   const local = p.source === "freelancehunt";
-  const lang = local ? localLanguage(p) : "en";
+  const lang = local && p.language !== "en" ? localLanguage(p) : "en";
   const text = await aiProposal(env, cfg, p, price, lang, local ? cfg.signatureLocal : cfg.signature);
   return text ?? proposalFor(p, price, cfg);
 }
 
 export function proposalFor(p: Project, price: PriceAdvice, cfg: Config): string {
-  return p.source === "freelancehunt" ? draftLocalProposal(p, price, cfg.signatureLocal) : draftProposal(p, price, cfg.signature);
+  if (p.source !== "freelancehunt") return draftProposal(p, price, cfg.signature);
+  // An English post on Freelancehunt gets an English reply, without the Freelancer.com portfolio line.
+  if (p.language === "en") {
+    return draftProposal(p, price, cfg.signature).replace(" You can see examples of my work in my Freelancer portfolio.", "");
+  }
+  return draftLocalProposal(p, price, cfg.signatureLocal);
 }
 
 /** Errors that mean "stop asking for now": bad token or too many requests. */
