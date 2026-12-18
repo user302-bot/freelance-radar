@@ -126,7 +126,7 @@ export function draftLocalProposal(p: Project, price: PriceAdvice, signature: st
   const skills = matchedSkills(p).filter((s) => !NOT_TECH.test(s));
   const stack = skills.length ? skills.slice(0, 4).join(", ") : (t.defaultStack[area] ?? "");
   const intro = t.intro[area].replace("{stack}", stack);
-  const amount = `${price.amount} ${price.currencyCode === "UAH" ? "грн" : price.currencyCode}`;
+  const amount = `${price.amount} ${price.currencyCode === "UAH" ? "грн" : price.currencyCode === "USD" ? "$" : price.currencyCode === "EUR" ? "євро" : price.currencyCode}`;
   const [a, b, c] = t.plan[kind];
   // One paragraph with no sign-off, the way people type on the site; the profile shows the name.
   void signature;

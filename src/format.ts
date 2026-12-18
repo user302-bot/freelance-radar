@@ -4,8 +4,10 @@ import type { PriceAdvice } from "./pricing";
 import { escapeHtml as e } from "./telegram";
 import type { Owner, Project } from "./types";
 
+/** "$350", "₴1,000", or "1,000 PLN" for currencies written as a code. */
 function money(sign: string, v: number): string {
-  return `${sign}${Math.round(v).toLocaleString("en-US")}`;
+  const n = Math.round(v).toLocaleString("en-US");
+  return /^[A-Z]{3} $/.test(sign) ? `${n} ${sign.trim()}` : `${sign}${n}`;
 }
 
 function ago(seconds: number, now: number): string {
@@ -43,7 +45,8 @@ export function budgetLine(p: Project): string {
   else if (max) range = `до ${money(sign, max)}${per}`;
   const kind = p.type === "hourly" ? "почасовой" : "фикс. цена";
   const inUsd = code !== "USD" && max ? ` (≈ $${Math.round(max * rateOf(p))})` : "";
-  return `${range} ${code === "USD" ? "" : code}${inUsd}, ${kind}`.replace(/\s+,/, ",").replace(/\s{2,}/g, " ");
+  const showCode = code !== "USD" && !/^[A-Z]{3} $/.test(sign);
+  return `${range} ${showCode ? code : ""}${inUsd}, ${kind}`.replace(/\s+,/, ",").replace(/\s{2,}/g, " ");
 }
 
 export function priceLine(price: PriceAdvice): string {
@@ -98,8 +101,8 @@ export function projectMessage(p: Project, owner: Owner | undefined, price: Pric
 export function draftMessage(price: PriceAdvice, proposal: string, canSend = false, site = "Freelancer.com"): string {
   const head =
     price.type === "hourly"
-      ? `Ставка: ${price.currencySign}${price.amount}/час`
-      : `Сумма: ${price.currencySign}${price.amount}, срок: ${price.days} дн.`;
+      ? `Ставка: ${money(price.currencySign, price.amount).replace(/,/g, "")}/час`
+      : `Сумма: ${money(price.currencySign, price.amount).replace(/,/g, "")}, срок: ${price.days} дн.`;
   const how = canSend
     ? `Черновик отклика. Чтобы изменить текст, ответьте на это сообщение своим текстом; первой строкой можно написать «Цена: 300» и «Срок: 5». На ${site} отклик уйдёт, только когда нажмёте «Отправить отклик».`
     : "Черновик отклика (поправьте и отправьте сами на сайте):";

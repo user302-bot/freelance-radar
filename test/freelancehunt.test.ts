@@ -3,6 +3,7 @@ import { handleUpdate, runCheck, saveState } from "../src/bot";
 import { readConfig } from "../src/config";
 import { judge } from "../src/filter";
 import { fhSearch, toProject } from "../src/freelancehunt";
+import { budgetLine } from "../src/format";
 import { advise } from "../src/pricing";
 import { draftLocalProposal } from "../src/proposal-local";
 import { proposalFor, writeProposal } from "../src/source";
@@ -237,6 +238,24 @@ describe("Freelancehunt", () => {
     expect(await writeProposal(off, readConfig(off), p, price)).toContain("Пропоную так");
     const broken = fhEnv({ AI: { run: async () => { throw new Error("limit"); } } });
     expect(await writeProposal(broken, readConfig(broken), p, price)).toContain("Пропоную так");
+  });
+
+  it("reads budgets in złoty, euro and dollars as those currencies", () => {
+    const pln = toProject(raw({}, { name: "AI-пайплайн для YouTube", budget: { amount: 1000, currency: "PLN" } }), cfg)!;
+    expect(pln.currency).toMatchObject({ code: "PLN" });
+    const line = budgetLine(pln);
+    expect(line).toContain("1,000 PLN");
+    expect(line).not.toContain("₴");
+    expect(line).toMatch(/≈ \$2[5-9]\d/);
+    const price = advise(pln);
+    expect(price.currencyCode).toBe("PLN");
+    expect(price.amount).toBeLessThanOrEqual(1000);
+    expect(price.amountUsd).toBeGreaterThan(100);
+    const eur = toProject(raw({}, { budget: { amount: 500, currency: "EUR" } }), cfg)!;
+    expect(budgetLine(eur)).toContain("€500");
+    expect(advise(eur).amount).toBeLessThanOrEqual(500);
+    const odd = toProject(raw({}, { budget: { amount: 500, currency: "XYZ" } }), cfg)!;
+    expect(odd.budget).toBeUndefined();
   });
 
   it("never suggests more than the client's budget", () => {

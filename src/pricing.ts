@@ -57,10 +57,11 @@ export function advise(p: Project): PriceAdvice {
   const bids = p.bid_stats?.bid_count ?? 0;
   const why: string[] = [];
   const warnings: string[] = [];
-  const fmt = (v: number) => `${sign}${Math.round(v / rate)}`;
-  // Freelancehunt clients pay less than Freelancer.com ones: the usual range is scaled down.
+  const fmt = (v: number) => `${sign}${Math.round(v / rate)}`.replace(/^([A-Z]{3}) (.*)$/, "$2 $1");
+  // Ukrainian clients paying in hryvnias pay less than foreign ones for the same work.
   const local = p.source === "freelancehunt";
-  const range: [number, number] = local ? [kind.usd[0] * LOCAL_MARKET, kind.usd[1] * LOCAL_MARKET] : kind.usd;
+  const cheap = local && code === "UAH";
+  const range: [number, number] = cheap ? [kind.usd[0] * LOCAL_MARKET, kind.usd[1] * LOCAL_MARKET] : kind.usd;
 
   if (p.type === "hourly") {
     let target = avgUsd > 0 ? avgUsd * BELOW_AVERAGE : 20;

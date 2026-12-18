@@ -83,6 +83,26 @@ export function detectLanguage(text: string): "uk" | "ru" | "en" {
   return "en";
 }
 
+/**
+ * US dollars in one unit of each currency Freelancehunt budgets come in. Rough
+ * figures, good enough to compare budgets; the hryvnia rate comes from UAH_PER_USD.
+ */
+const USD_PER_UNIT: Record<string, { rate: number; sign: string }> = {
+  USD: { rate: 1, sign: "$" },
+  EUR: { rate: 1.15, sign: "€" },
+  GBP: { rate: 1.33, sign: "£" },
+  PLN: { rate: 0.27, sign: "PLN " },
+  CZK: { rate: 0.046, sign: "CZK " },
+  CAD: { rate: 0.72, sign: "CA$" },
+  CHF: { rate: 1.25, sign: "CHF " },
+  KZT: { rate: 0.002, sign: "KZT " },
+};
+
+export function currencyInfo(code: string, cfg: Config): { rate: number; sign: string } | undefined {
+  if (code === "UAH") return { rate: 1 / cfg.uahPerUsd, sign: "₴" };
+  return USD_PER_UNIT[code];
+}
+
 /** Turn one project from the API into the shape the rest of the bot uses. */
 export function toProject(raw: Record<string, any>, cfg: Config): Project | null {
   const id = Number(raw?.id);
@@ -91,8 +111,10 @@ export function toProject(raw: Record<string, any>, cfg: Config): Project | null
   const description = typeof a.description === "string" ? a.description : stripHtml(String(a.description_html ?? ""));
   const amount = typeof a.budget?.amount === "number" ? a.budget.amount : Number(a.budget?.amount) || null;
   const code = typeof a.budget?.currency === "string" ? a.budget.currency.toUpperCase() : "UAH";
-  const rate = code === "USD" ? 1 : code === "EUR" ? 1.08 : 1 / cfg.uahPerUsd;
-  const sign = code === "USD" ? "$" : code === "EUR" ? "€" : "₴";
+  const cur = currencyInfo(code, cfg);
+  // An unknown currency: no budget, and the price is suggested in dollars.
+  const rate = cur?.rate ?? 1;
+  const sign = cur?.sign ?? "$";
   const statusName = String(a.status?.name ?? "").toLowerCase();
   const closed = /закрыт|закрит|выполн|викон|closed|complete/.test(statusName);
   return {
@@ -101,8 +123,9 @@ export function toProject(raw: Record<string, any>, cfg: Config): Project | null
     title: a.name,
     description,
     type: "fixed",
-    currency: { code, sign, exchange_rate: rate },
-    budget: amount ? { minimum: amount, maximum: amount } : undefined,
+    currency: { code: cur ? code : "USD", sign, exchange_rate: rate },
+    // A budget in a currency the bot does not know is left out rather than guessed.
+    budget: amount && cur ? { minimum: amount, maximum: amount } : undefined,
     bid_stats: { bid_count: Number(a.bid_count) || 0 },
     time_submitted: seconds(a.published_at),
     jobs: Array.isArray(a.skills) ? a.skills.map((s: any) => ({ id: Number(s?.id) || 0, name: String(s?.name ?? "") })) : [],
